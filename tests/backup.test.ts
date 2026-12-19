@@ -1,0 +1,66 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { backupJson, moviesCsv, previewBackup, viewingsCsv } from '../src/lib/backup';
+import { csvObjects, parseCsv, toCsv } from '../src/lib/csv';
+import { emptyCollections, parseLibraryFile, sameContent } from '../src/lib/merge';
+import { movie } from './helpers';
+
+const sample = readFileSync(new URL('./fixtures/sample-library.json', import.meta.url), 'utf8');
+const lib = parseLibraryFile(sample);
+
+describe('CSV', () => {
+  it('quotes commas, quotes and line breaks, and starts with a byte-order mark', () => {
+    const text = toCsv(['A', 'B'], [['Hello, "you"', 'two\nlines'], [1, undefined]]);
+    expect(text.startsWith('\ufeff')).toBe(true);
+    expect(parseCsv(text)).toEqual([['A', 'B'], ['Hello, "you"', 'two\nlines'], ['1', '']]);
+  });
+
+  it('keeps formulas as text, but not Markdown lists', () => {
+    const [, row] = parseCsv(toCsv(['a', 'b', 'c'], [['=HYPERLINK("x")', '- a list item', '-2+3+cmd|x']]));
+    expect(row).toEqual(["'=HYPERLINK(\"x\")", '- a list item', "'-2+3+cmd|x"]);
+  });
+});
+
+describe('movies.csv and viewings.csv', () => {
+  it('lists movies with names instead of ids', () => {
+    const rows = csvObjects(moviesCsv(lib));
+    const station = rows.find((r) => r['Original title'] === '夏の終わりの駅')!;
+    expect(station).toMatchObject({ Title: 'The Station at Summer’s End', Directors: 'Sumiko Takamura', Genres: 'Drama', Status: 'Watched', 'Times watched': '1', Rating: '5' });
+    const lanterns = rows.find((r) => r.Title === 'Paper Lanterns at Dusk')!;
+    expect(lanterns).toMatchObject({ Tags: 'comfort watch; rainy day', 'Times watched': '2', 'Last watched': '2026-11-29', Favorite: 'yes' });
+    expect(rows.find((r) => r.Title === 'The Cartographer’s Dog')!.Status).toBe('Stopped');
+    expect(rows.find((r) => r.Title === 'Night Market Detectives')!['On watchlist since']).toBe('2026-03-10');
+    expect(rows).toHaveLength(8);
+  });
+
+  it('lists viewings oldest first, with rewatches and minutes watched', () => {
+    const rows = csvObjects(viewingsCsv(lib));
+    expect(rows[0]).toMatchObject({ Date: '', Title: 'Saltwater Hymns', Where: 'Disc' });
+    const second = rows.filter((r) => r.Title === 'Paper Lanterns at Dusk');
+    expect(second.map((r) => r.Rewatch)).toEqual(['', 'yes']);
+    expect(rows.find((r) => r.Title === 'The Cartographer’s Dog')).toMatchObject({ 'Stopped at (min)': '40', 'Minutes watched': '40' });
+    expect(rows.find((r) => r.Where === 'Cinema' && r.Format === 'IMAX')).toMatchObject({ Cinema: 'Odeon Riverside', With: 'Sam, Lou' });
+  });
+});
+
+describe('backup files', () => {
+  it('round-trip the whole library', () => {
+    expect(sameContent(parseLibraryFile(backupJson(lib, '2026-12-19T00:00:00Z')), lib)).toBe(true);
+  });
+
+  it('are previewed before importing: what they hold and what would change', () => {
+    const local = { ...emptyCollections(), movies: [lib.movies[0]] };
+    const p = previewBackup(sample, local);
+    expect(p.counts).toMatchObject({ movies: 8, viewings: 8, people: 6, genres: 5, tags: 3, lists: 1, goals: 1 });
+    expect(p.changes.movies).toBe(7);
+    expect(p.totalChanges).toBe(7 + 8 + 6 + 1 + 5 + 3 + 1 + 1);
+    expect(p.deletes).toEqual({ movies: 0, viewings: 0 });
+    expect(p.info.savedAt).toBe('2026-12-01T12:00:00.000Z');
+  });
+
+  it('say when importing would delete movies that are here', () => {
+    const here = movie('m-dog');
+    const file = JSON.stringify({ app: 'movie-app', schema: 1, movies: [{ ...here, deleted: true, updatedAt: '2026-06-01T00:00:00Z' }] });
+    expect(previewBackup(file, { ...emptyCollections(), movies: [here] }).deletes.movies).toBe(1);
+  });
+});

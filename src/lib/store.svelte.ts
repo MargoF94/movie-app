@@ -1,0 +1,225 @@
+// The library in memory, backed by IndexedDB. Screens read `library.*`; every change goes
+// through library.put() (or the helpers below, which call it), so it is stamped, saved on
+// this device and synced.
+import { defaultSettings } from './constants';
+import * as db from './db';
+import { emptyCollections, mergeCollections, newer } from './merge';
+import { COLLECTION_NAMES } from './types';
+import type { BaseRecord, CollectionName, Collections, Movie, NamedRecord, Settings, Viewing } from './types';
+import { upgradeCollections, upgrades } from './upgrade';
+import { collator, newId, normalize, nowIso } from './util';
+import { sortViewings } from './viewings';
+
+type Listener = () => void;
+
+/** Puts back what a change replaced. */
+export type Undo = () => Promise<void>;
+
+export type NamedCollection = 'genres' | 'tags';
+
+class Library {
+  data = $state.raw<Collections>(emptyCollections());
+  loaded = $state(false);
+
+  movies = $derived(this.data.movies.filter((m) => !m.deleted));
+  moviesById = $derived(new Map(this.movies.map((m) => [m.id, m])));
+  viewings = $derived(sortViewings(this.data.viewings.filter((v) => !v.deleted && this.moviesById.has(v.movieId))));
+
+  viewingsByMovie = $derived.by(() => {
+    const map = new Map<string, Viewing[]>();
+    for (const v of this.viewings) {
+      const list = map.get(v.movieId);
+      if (list) list.push(v);
+      else map.set(v.movieId, [v]);
+    }
+    return map;
+  });
+
+  settings = $derived<Settings>(
+    this.data.settings.find((s) => s.id === 'settings' && !s.deleted) ?? defaultSettings(''),
+  );
+
+  #listeners = new Set<Listener>();
+
+  // Other open tabs of the app share their changes here, so every tab's copy stays current.
+  #channel: BroadcastChannel | null =
+    typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('movie-app-library') : null;
+
+  constructor() {
+    this.#channel?.addEventListener('message', (e: MessageEvent) => {
+      const { name, records, local } = e.data as { name: CollectionName; records: BaseRecord[]; local: boolean };
+      if (!this.loaded || !COLLECTION_NAMES.includes(name)) return;
+      // Already saved to IndexedDB by the other tab: only update memory.
+      this.data = mergeCollections(this.data, { ...emptyCollections(), [name]: records });
+      if (local) this.#emit();
+    });
+  }
+
+  #broadcast(name: CollectionName, records: BaseRecord[], local: boolean) {
+    try {
+      this.#channel?.postMessage({ name, records, local });
+    } catch {
+      /* ignore: another tab catches up when it next loads */
+    }
+  }
+
+  async load(): Promise<void> {
+    this.data = await db.loadAll();
+    this.loaded = true;
+    // Records saved by an older version of the app: brought up to date once, and synced.
+    for (const [name, records] of Object.entries(upgrades(this.data))) {
+      await this.put(name as CollectionName, records as never);
+    }
+  }
+
+  /** Called after every change made on this device (sync uses it). */
+  onChange(fn: Listener): () => void {
+    this.#listeners.add(fn);
+    return () => this.#listeners.delete(fn);
+  }
+
+  #emit() {
+    for (const fn of this.#listeners) fn();
+  }
+
+  /** Inserts or updates records: stamps updatedAt, saves them on this device and tells sync. */
+  async put<K extends CollectionName>(name: K, records: Collections[K][number][]): Promise<void> {
+    if (records.length === 0) return;
+    const now = nowIso();
+    // Snapshot: records may be reactive proxies, which IndexedDB can't store.
+    const stamped = records.map((r) => ({ ...$state.snapshot(r), createdAt: r.createdAt || now, updatedAt: now }));
+    const ids = new Set(stamped.map((r) => r.id));
+    const next = [...(this.data[name] as BaseRecord[]).filter((r) => !ids.has(r.id)), ...stamped];
+    this.data = { ...this.data, [name]: next };
+    await db.saveRecords(name, stamped as BaseRecord[]);
+    this.#broadcast(name, stamped as BaseRecord[], true);
+    this.#emit();
+  }
+
+  /** Deletes records: they stay as deletion markers, so the deletion reaches other devices. */
+  async remove<K extends CollectionName>(name: K, records: BaseRecord[]): Promise<void> {
+    await this.put(name, records.map((r) => ({ ...r, deleted: true })) as Collections[K][number][]);
+  }
+
+  /** The current version of records, to put back with an Undo. */
+  #current<K extends CollectionName>(name: K, ids: string[]): Collections[K][number][] {
+    const want = new Set(ids);
+    return (this.data[name] as BaseRecord[]).filter((r) => want.has(r.id)) as Collections[K][number][];
+  }
+
+  /** An Undo that puts these records back as they are now (with a new stamp, so it wins everywhere). */
+  #undoFor(parts: [CollectionName, BaseRecord[]][]): Undo {
+    const before = parts.map(([name, recs]) => [name, this.#current(name, recs.map((r) => r.id))] as const);
+    return async () => {
+      for (const [name, recs] of before) await this.put(name, recs as never);
+    };
+  }
+
+  /**
+   * Merges records from another copy of the library (sync or a backup). Only records newer
+   * than this device's are saved. Doesn't count as a change here (nothing new to upload).
+   * Returns how many records changed.
+   */
+  async applyRemote(incoming: Collections): Promise<number> {
+    // A copy saved by an older version of the app may still have old records.
+    const remote = upgradeCollections(incoming);
+    const changed: Partial<Record<CollectionName, BaseRecord[]>> = {};
+    let count = 0;
+    for (const name of COLLECTION_NAMES) {
+      const local = new Map((this.data[name] as BaseRecord[]).map((r) => [r.id, r]));
+      const incomingNewer = (remote[name] as BaseRecord[]).filter((r) => {
+        const mine = local.get(r.id);
+        return !mine || (mine !== r && newer(mine, r) === r && JSON.stringify(mine) !== JSON.stringify(r));
+      });
+      if (incomingNewer.length) {
+        changed[name] = incomingNewer;
+        count += incomingNewer.length;
+      }
+    }
+    if (count === 0) return 0;
+    this.data = mergeCollections(this.data, remote);
+    for (const [name, records] of Object.entries(changed)) {
+      // Plain copies: IndexedDB can't store reactive proxies (a caller may pass screen state).
+      await db.saveRecords(name as CollectionName, $state.snapshot(records) as BaseRecord[]);
+      this.#broadcast(name as CollectionName, records, false);
+    }
+    return count;
+  }
+
+  // ---- movies and viewings ---------------------------------------------------
+
+  movie(id: string): Movie | undefined {
+    return this.moviesById.get(id);
+  }
+
+  viewingsOf(movieId: string): Viewing[] {
+    return this.viewingsByMovie.get(movieId) ?? [];
+  }
+
+  // ---- genres and tags ---------------------------------------------------------
+
+  named(collection: NamedCollection): NamedRecord[] {
+    return this.data[collection].filter((r) => !r.deleted).sort((a, b) => collator.compare(a.name, b.name));
+  }
+
+  /** A genre or tag with this name (any capitals), if there is one. */
+  findNamed(collection: NamedCollection, name: string): NamedRecord | undefined {
+    const key = normalize(name);
+    return this.data[collection].find((r) => !r.deleted && normalize(r.name) === key);
+  }
+
+  /** How many movies use a genre or tag. */
+  usageCount(collection: NamedCollection, id: string): number {
+    const field = collection === 'genres' ? 'genreIds' : 'tagIds';
+    return this.movies.filter((m) => m[field].includes(id)).length;
+  }
+
+  /** Finds a genre or tag by name (any capitals) or creates it; returns its id. */
+  async ensureNamed(collection: NamedCollection, name: string, id = newId()): Promise<string> {
+    const trimmed = name.trim();
+    const existing = this.findNamed(collection, trimmed);
+    if (existing) return existing.id;
+    const now = nowIso();
+    await this.put(collection, [{ id, createdAt: now, updatedAt: now, name: trimmed }]);
+    return id;
+  }
+
+  async renameNamed(collection: NamedCollection, record: NamedRecord, name: string): Promise<Undo> {
+    const undo = this.#undoFor([[collection, [record]]]);
+    await this.put(collection, [{ ...record, name: name.trim() }]);
+    return undo;
+  }
+
+  /** Moves every movie from one genre or tag to another, and deletes the first. */
+  async mergeNamed(collection: NamedCollection, from: NamedRecord, into: NamedRecord): Promise<Undo> {
+    const field = collection === 'genres' ? 'genreIds' : 'tagIds';
+    const changed = this.movies
+      .filter((m) => m[field].includes(from.id))
+      .map((m) => ({ ...m, [field]: [...new Set(m[field].map((x) => (x === from.id ? into.id : x)))] }));
+    const undo = this.#undoFor([['movies', changed], [collection, [from]]]);
+    await this.put('movies', changed);
+    await this.remove(collection, [from]);
+    return undo;
+  }
+
+  /** Deletes a genre or tag and takes it off every movie. */
+  async deleteNamed(collection: NamedCollection, record: NamedRecord): Promise<Undo> {
+    const field = collection === 'genres' ? 'genreIds' : 'tagIds';
+    const changed = this.movies
+      .filter((m) => m[field].includes(record.id))
+      .map((m) => ({ ...m, [field]: m[field].filter((x) => x !== record.id) }));
+    const undo = this.#undoFor([['movies', changed], [collection, [record]]]);
+    await this.put('movies', changed);
+    await this.remove(collection, [record]);
+    return undo;
+  }
+
+  // ---- settings -----------------------------------------------------------------
+
+  async saveSettings(patch: Partial<Omit<Settings, 'id'>>): Promise<void> {
+    const current = this.data.settings.find((s) => s.id === 'settings' && !s.deleted) ?? defaultSettings(nowIso());
+    await this.put('settings', [{ ...current, ...patch, id: 'settings' }]);
+  }
+}
+
+export const library = new Library();

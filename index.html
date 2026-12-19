@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#3b3245" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121114" media="(prefers-color-scheme: dark)" />
+    <!-- Home-screen app on iPhone: a solid black bar behind the time and battery. Drawing
+         under it instead ("black-translucent") lets iOS 26 get the screen height wrong, so
+         the bottom tabs float above the bottom edge. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="Movies" />
+    <meta name="description" content="Personal log of the movies I watch." />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <title>Movie Log</title>
+    <script>
+      // The theme chosen in Settings, applied before the first paint (the app keeps this copy up to date).
+      try {
+        var t = localStorage.getItem('movie-app:theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

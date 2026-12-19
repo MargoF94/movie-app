@@ -1,0 +1,183 @@
+// Data model. Everything here is stored in IndexedDB and synced to library.json in the
+// private data repo, so changes must stay backwards compatible: add optional fields,
+// never rename or drop one. A new kind of record raises LIBRARY_SCHEMA (see merge.ts).
+
+/** Every synced record. A `deleted` record stays as a marker, so the deletion reaches other devices. */
+export interface BaseRecord {
+  id: string;
+  createdAt: string; // ISO timestamp (UTC)
+  updatedAt: string; // ISO timestamp (UTC); the newest version of a record wins when devices merge
+  deleted?: boolean;
+}
+
+/** Where a viewing happened. */
+export type Place = 'cinema' | 'streaming' | 'tv' | 'disc' | 'download' | 'other';
+
+export interface CastMember {
+  personId: string;
+  character?: string;
+}
+
+/** A movie watched, or wanted. Its status is worked out from its viewings (see viewings.ts). */
+export interface Movie extends BaseRecord {
+  title: string;
+  originalTitle?: string;
+  /** Romanisation of the original title (e.g. Japanese in Latin letters). */
+  titleReading?: string;
+  year?: number;
+  releaseDate?: string; // YYYY-MM-DD
+  runtimeMinutes?: number;
+  directorIds: string[];
+  writerIds: string[];
+  /** The first ten of the cast, in billing order. */
+  cast: CastMember[];
+  genreIds: string[];
+  tagIds: string[];
+  /** ISO 3166-1 codes, e.g. "JP". */
+  countries: string[];
+  /** ISO 639-1 codes, e.g. "ja". */
+  languages: string[];
+  originalLanguage?: string;
+  /** Markdown. */
+  overview?: string;
+  /** A TMDB image path ("/abc.jpg"), a picture kept in the data repo ("repo:posters/…") or a link. */
+  posterUrl?: string;
+  backdropUrl?: string;
+  collectionId?: string;
+  collectionNumber?: number;
+  tmdbId?: number;
+  imdbId?: string; // "tt0000000"
+  letterboxdUrl?: string;
+  /** When it went on the watchlist; unset = not on the watchlist. */
+  watchlistAt?: string;
+  /** My current opinion, 0.5 to 5 in half stars. */
+  rating?: number;
+  /** Markdown; ||text|| is a spoiler hidden until tapped. */
+  review?: string;
+  /** The whole review is a spoiler. */
+  reviewSpoiler?: boolean;
+  favorite?: boolean;
+  notes?: string;
+  /** Pinned to Home, the most recently pinned first. */
+  pinnedAt?: string;
+}
+
+/** One time a movie was watched (or started). A rewatch is another viewing of the same movie. */
+export interface Viewing extends BaseRecord {
+  movieId: string;
+  /** YYYY-MM-DD, a plain local date; may be unknown for old viewings. */
+  date?: string;
+  place?: Place;
+  /** A streaming service, such as Netflix. */
+  service?: string;
+  /** The cinema. */
+  venue?: string;
+  /** Who with (free text). */
+  with?: string;
+  /** Such as IMAX, 3D, dubbed, subtitled. */
+  format?: string;
+  /** What I thought that day (the movie's own rating is my current opinion). */
+  rating?: number;
+  /** Markdown. */
+  note?: string;
+  /** Only set when I stopped watching: how far I got. */
+  stoppedAtMinutes?: number;
+}
+
+/** A director, actor or writer. Their roles come from the movies. */
+export interface Person extends BaseRecord {
+  name: string;
+  /** The name in other scripts. */
+  altNames: string[];
+  tmdbId?: number;
+  photoUrl?: string;
+  note?: string;
+}
+
+/** A franchise or series. */
+export interface MovieCollection extends BaseRecord {
+  name: string;
+  tmdbCollectionId?: number;
+  /** How many movies it has, to show the ones not seen yet. */
+  totalCount?: number;
+  notes?: string;
+}
+
+/** Genres and tags: a name to sort by. */
+export interface NamedRecord extends BaseRecord {
+  name: string;
+}
+
+export interface ListEntry {
+  movieId: string;
+  note?: string;
+}
+
+export interface MovieList extends BaseRecord {
+  name: string;
+  description?: string;
+  /** In order. */
+  entries: ListEntry[];
+  /** Show ranking numbers. */
+  ranked?: boolean;
+}
+
+/** One year's target. */
+export interface Goal extends BaseRecord {
+  year: number;
+  movies?: number;
+  hours?: number;
+}
+
+export type Theme = 'system' | 'light' | 'dark';
+
+/** Preferences that follow me to every device (one record). */
+export interface Settings extends BaseRecord {
+  id: 'settings';
+  theme: Theme;
+  /** TMDB API Read Access Token (or the shorter v3 API key). */
+  tmdbKey?: string;
+  /** ISO 3166-1 country for release dates, e.g. "US". */
+  region?: string;
+  /** The usual place, used when logging a viewing in one tap. */
+  place?: Place;
+  /** First day of the week in calendars: 0 Sunday, 1 Monday, 6 Saturday. */
+  weekStart?: 0 | 1 | 6;
+  /** Home's sections in order, some maybe hidden (unset: the default). */
+  homeSections?: { id: string; hidden?: boolean }[];
+}
+
+export interface Collections {
+  movies: Movie[];
+  viewings: Viewing[];
+  people: Person[];
+  collections: MovieCollection[];
+  genres: NamedRecord[];
+  tags: NamedRecord[];
+  lists: MovieList[];
+  goals: Goal[];
+  settings: Settings[];
+}
+
+export type CollectionName = keyof Collections;
+
+/** Every kind of record, in the order they appear in library.json. */
+export const COLLECTION_NAMES: CollectionName[] = [
+  'movies',
+  'viewings',
+  'people',
+  'collections',
+  'genres',
+  'tags',
+  'lists',
+  'goals',
+  'settings',
+];
+
+/** Shape of library.json (and of a backup file). */
+export interface LibraryFile extends Collections {
+  app: 'movie-app';
+  /** Goes up whenever a kind of record is added or changed; see LIBRARY_SCHEMA in merge.ts. */
+  schema: number;
+  savedAt: string;
+}

@@ -1,0 +1,448 @@
+{
+  "app": "movie-app",
+  "schema": 1,
+  "savedAt": "2026-12-01T12:00:00.000Z",
+  "movies": [
+    {
+      "id": "m-lanterns",
+      "createdAt": "2026-01-05T12:00:00.000Z",
+      "updatedAt": "2026-01-05T12:00:00.000Z",
+      "directorIds": [
+        "p-okonkwo"
+      ],
+      "writerIds": [],
+      "cast": [
+        {
+          "personId": "p-lind",
+          "character": "June"
+        }
+      ],
+      "genreIds": [
+        "g-drama"
+      ],
+      "tagIds": [
+        "t-comfort",
+        "t-rainy"
+      ],
+      "countries": [
+        "GB"
+      ],
+      "languages": [
+        "en"
+      ],
+      "title": "Paper Lanterns at Dusk",
+      "year": 2019,
+      "runtimeMinutes": 112,
+      "originalLanguage": "en",
+      "rating": 4.5,
+      "review": "Quiet and warm. ||The ending at the river|| got me.",
+      "favorite": true
+    },
+    {
+      "id": "m-station",
+      "createdAt": "2026-01-05T12:00:00.000Z",
+      "updatedAt": "2026-01-05T12:00:00.000Z",
+      "directorIds": [
+        "p-takamura"
+      ],
+      "writerIds": [],
+      "cast": [],
+      "genreIds": [
+        "g-drama"
+      ],
+      "tagIds": [],
+      "countries": [
+        "JP"
+      ],
+      "languages": [
+        "ja"
+      ],
+      "title": "The Station at Summer’s End",
+      "originalTitle": "夏の終わりの駅",
+      "titleReading": "Natsu no Owari no Eki",
+      "year": 2021,
+      "runtimeMinutes": 124,
+      "originalLanguage": "ja",
+      "rating": 5
+    },
+    {
+      "id": "m-tram",
+      "createdAt": "2026-01-05T12:00:00.000Z",
+      "updatedAt": "2026-01-05T12:00:00.000Z",
+      "directorIds": [
+        "p-melnikov"
+      ],
+      "writerIds": [],
+      "cast": [],
+      "genreIds": [
+        "g-drama",
+        "g-mystery"
+      ],
+      "tagIds": [],
+      "countries": [
+        "RU"
+      ],
+      "languages": [
+        "ru"
+      ],
+      "title": "The Last Tram Before Dawn",
+      "originalTitle": "Последний трамвай до рассвета",
+      "year": 2017,
+      "runtimeMinutes": 98,
+      "originalLanguage": "ru",
+      "rating": 3.5
+    },
+    {
+      "id": "m-orbit1",
+      "createdAt": "2026-01-05T12:00:00.000Z",
+      "updatedAt": "2026-01-05T12:00:00.000Z",
+      "directorIds": [
+        "p-vance"
+      ],
+      "writerIds": [],
+      "cast": [
+        {
+          "personId": "p-ruiz",
+          "character": "Commander Ilse"
+        }
+      ],
+      "genreIds": [
+        "g-scifi"
+      ],
+      "tagIds": [
+        "t-friends"
+      ],
+      "countries": [
+        "US"
+      ],
+      "languages": [
+        "en"
+      ],
+      "title": "Orbit of Small Things",
+      "year": 2023,
+      "runtimeMinutes": 131,
+      "collectionId": "c-orbit",
+      "collectionNumber": 1,
+      "rating": 4
+    },
+    {
+      "id": "m-orbit2",
+      "createdAt": "2026-01-05T12:00:00.000Z",
+      "updatedAt": "2026-01-05T12:00:00.000Z",
+      "directorIds": [
+        "p-vance"
+      ],
+      "writerIds": [],
+      "cast": [],
+      "genreIds": [
+        "g-scifi"
+      ],
+      "tagIds": [],
+      "countries": [
+        "US"
+      ],
+      "languages": [
+        "en"
+      ],
+      "title": "Orbit of Small Things II: Driftwork",
+      "year": 2025,
+      "runtimeMinutes": 140,
+      "collectionId": "c-orbit",
+      "collectionNumber": 2,
+      "watchlistAt": "2026-02-01T12:00:00.000Z"
+    },
+    {
+      "id": "m-dog",
+      "createdAt": "2026-01-05T12:00:00.000Z",
+      "updatedAt": "2026-01-05T12:00:00.000Z",
+      "directorIds": [
+        "p-okonkwo"
+      ],
+      "writerIds": [],
+      "cast": [],
+      "genreIds": [
+        "g-comedy"
+      ],
+      "tagIds": [],
+      "countries": [
+        "IE"
+      ],
+      "languages": [
+        "en"
+      ],
+      "title": "The Cartographer’s Dog",
+      "year": 2015,
+      "runtimeMinutes": 95
+    },
+    {
+      "id": "m-market",
+      "createdAt": "2026-01-05T12:00:00.000Z",
+      "updatedAt": "2026-01-05T12:00:00.000Z",
+      "directorIds": [],
+      "writerIds": [],
+      "cast": [],
+      "genreIds": [
+        "g-mystery",
+        "g-comedy"
+      ],
+      "tagIds": [],
+      "countries": [
+        "TW"
+      ],
+      "languages": [
+        "zh"
+      ],
+      "title": "Night Market Detectives",
+      "year": 2024,
+      "runtimeMinutes": 108,
+      "watchlistAt": "2026-03-10T12:00:00.000Z"
+    },
+    {
+      "id": "m-hymns",
+      "createdAt": "2026-01-05T12:00:00.000Z",
+      "updatedAt": "2026-01-05T12:00:00.000Z",
+      "directorIds": [
+        "p-lind"
+      ],
+      "writerIds": [],
+      "cast": [],
+      "genreIds": [
+        "g-doc"
+      ],
+      "tagIds": [
+        "t-rainy"
+      ],
+      "countries": [
+        "NO"
+      ],
+      "languages": [
+        "no"
+      ],
+      "title": "Saltwater Hymns",
+      "year": 2012,
+      "runtimeMinutes": 86,
+      "rating": 4
+    }
+  ],
+  "viewings": [
+    {
+      "id": "v1",
+      "createdAt": "2026-01-11T12:00:00.000Z",
+      "updatedAt": "2026-01-11T12:00:00.000Z",
+      "movieId": "m-lanterns",
+      "date": "2026-01-11",
+      "place": "streaming",
+      "service": "Netflix",
+      "rating": 4
+    },
+    {
+      "id": "v2",
+      "createdAt": "2026-11-29T12:00:00.000Z",
+      "updatedAt": "2026-11-29T12:00:00.000Z",
+      "movieId": "m-lanterns",
+      "date": "2026-11-29",
+      "place": "tv",
+      "with": "Sam",
+      "rating": 4.5,
+      "note": "Better the second time."
+    },
+    {
+      "id": "v3",
+      "createdAt": "2026-03-08T12:00:00.000Z",
+      "updatedAt": "2026-03-08T12:00:00.000Z",
+      "movieId": "m-station",
+      "date": "2026-03-08",
+      "place": "cinema",
+      "venue": "Rio Cinema",
+      "format": "subtitled",
+      "rating": 5
+    },
+    {
+      "id": "v4",
+      "createdAt": "2026-04-19T12:00:00.000Z",
+      "updatedAt": "2026-04-19T12:00:00.000Z",
+      "movieId": "m-tram",
+      "date": "2026-04-19",
+      "place": "streaming",
+      "service": "MUBI",
+      "rating": 3.5
+    },
+    {
+      "id": "v5",
+      "createdAt": "2026-06-27T12:00:00.000Z",
+      "updatedAt": "2026-06-27T12:00:00.000Z",
+      "movieId": "m-orbit1",
+      "date": "2026-06-27",
+      "place": "cinema",
+      "venue": "Odeon Riverside",
+      "format": "IMAX",
+      "with": "Sam, Lou",
+      "rating": 4
+    },
+    {
+      "id": "v6",
+      "createdAt": "2026-08-02T12:00:00.000Z",
+      "updatedAt": "2026-08-02T12:00:00.000Z",
+      "movieId": "m-dog",
+      "date": "2026-08-02",
+      "place": "streaming",
+      "service": "Prime Video",
+      "stoppedAtMinutes": 40,
+      "note": "Not in the mood."
+    },
+    {
+      "id": "v7",
+      "createdAt": "2026-01-06T12:00:00.000Z",
+      "updatedAt": "2026-01-06T12:00:00.000Z",
+      "movieId": "m-hymns",
+      "place": "disc"
+    },
+    {
+      "id": "v8",
+      "createdAt": "2026-10-14T12:00:00.000Z",
+      "updatedAt": "2026-10-14T12:00:00.000Z",
+      "movieId": "m-hymns",
+      "date": "2026-10-14",
+      "place": "download",
+      "rating": 4
+    }
+  ],
+  "people": [
+    {
+      "id": "p-okonkwo",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Mira Okonkwo-Hale",
+      "altNames": []
+    },
+    {
+      "id": "p-takamura",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Sumiko Takamura",
+      "altNames": [
+        "高村 澄子"
+      ]
+    },
+    {
+      "id": "p-melnikov",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Arkady Melnikov",
+      "altNames": [
+        "Аркадий Мельников"
+      ]
+    },
+    {
+      "id": "p-vance",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Theo Vance",
+      "altNames": []
+    },
+    {
+      "id": "p-lind",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Ada Lindqvist",
+      "altNames": []
+    },
+    {
+      "id": "p-ruiz",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Paloma Ruiz",
+      "altNames": []
+    }
+  ],
+  "collections": [
+    {
+      "id": "c-orbit",
+      "createdAt": "2026-01-03T12:00:00.000Z",
+      "updatedAt": "2026-01-03T12:00:00.000Z",
+      "name": "The Orbit Cycle",
+      "totalCount": 3
+    }
+  ],
+  "genres": [
+    {
+      "id": "g-drama",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Drama"
+    },
+    {
+      "id": "g-scifi",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Science Fiction"
+    },
+    {
+      "id": "g-comedy",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Comedy"
+    },
+    {
+      "id": "g-mystery",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Mystery"
+    },
+    {
+      "id": "g-doc",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "Documentary"
+    }
+  ],
+  "tags": [
+    {
+      "id": "t-comfort",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "comfort watch"
+    },
+    {
+      "id": "t-rainy",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "rainy day"
+    },
+    {
+      "id": "t-friends",
+      "createdAt": "2026-01-02T12:00:00.000Z",
+      "updatedAt": "2026-01-02T12:00:00.000Z",
+      "name": "with friends"
+    }
+  ],
+  "lists": [
+    {
+      "id": "l-best",
+      "createdAt": "2026-02-02T12:00:00.000Z",
+      "updatedAt": "2026-02-02T12:00:00.000Z",
+      "name": "Best of 2026",
+      "description": "So far.",
+      "ranked": true,
+      "entries": [
+        {
+          "movieId": "m-station",
+          "note": "Easily first."
+        },
+        {
+          "movieId": "m-lanterns"
+        }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "id": "goal-2026",
+      "createdAt": "2026-01-01T12:00:00.000Z",
+      "updatedAt": "2026-01-01T12:00:00.000Z",
+      "year": 2026,
+      "movies": 50
+    }
+  ],
+  "settings": []
+}

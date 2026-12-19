@@ -1,0 +1,37 @@
+# Movie Log
+
+A private log of the movies I watch: every viewing, ratings, reviews, a watchlist, lists and stats.
+It runs entirely in the browser, hosted on GitHub Pages, and installs on an iPhone from Safari. The
+library is kept on each device and synced through a private GitHub repository (`movie-data`).
+No server, no account, no ads, no trackers.
+
+See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
+
+## Using it
+
+1. Open `https://<your-username>.github.io/movie-app/` in Safari.
+2. Install it: Share → **Add to Home Screen**.
+3. **Settings → Sync:** your GitHub user name, `movie-data`, and a fine-grained token limited to that
+   repository with *Contents: Read and write*. The app shows the steps. Do this once on each device.
+4. **Settings → Movie details:** your free TMDB key (API Read Access Token), for searching movies.
+5. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+   movies and viewings as CSV for spreadsheets.
+
+New versions install themselves; **Settings → Check for updates** looks straight away.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+## Development
+
+```sh
+npm install
+npm run dev           # local dev server
+npm run check         # type check (svelte-check)
+npm test              # unit tests (Vitest)
+npm run build         # production build into dist/
+npm run test:browser  # browser checks on the build (Playwright)
+```
+
+Every push is checked, tested and built by `.github/workflows/deploy.yml`; only the default branch is
+published to GitHub Pages, and only when everything passes. Tests and screenshots use made-up movies
+(`tests/fixtures/sample-library.json`); personal data never goes into this repository.

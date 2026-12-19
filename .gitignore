@@ -1,0 +1,15 @@
+node_modules
+dist
+dev-dist
+*.local
+.DS_Store
+test-results
+playwright-report
+tests/_local*
+# Never commit personal data: exports, backups, screenshots.
+*.zip
+*.csv
+!tests/fixtures/**
+backup*.json
+movie-log-*.json
+screenshots
