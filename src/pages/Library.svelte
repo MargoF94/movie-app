@@ -147,6 +147,7 @@
       justify-content: center;
       line-height: 1.2;
       padding: 0.35rem 0.3rem;
+      font-size: 0.9rem;
     }
 
     .long {
@@ -159,6 +160,7 @@
 
     .count {
       margin-left: 0;
+      font-size: 0.75rem;
     }
   }
 
