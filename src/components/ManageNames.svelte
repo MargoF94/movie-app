@@ -76,7 +76,7 @@
     <button class="btn" disabled={!adding.trim()}>Add</button>
   </form>
   {#if records.length === 0}
-    <p class="small muted">No {noun}s yet. {noun === 'genre' ? 'Movies added from TMDB bring their genres.' : 'Add tags here or on a movie.'}</p>
+    <p class="small muted">No {noun}s yet. {noun === 'genre' ? 'Movies added from Wikidata bring their genres.' : 'Add tags here or on a movie.'}</p>
   {:else}
     <ul>
       {#each records as r (r.id)}

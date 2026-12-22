@@ -7,8 +7,10 @@ import { COLLECTION_NAMES, type BaseRecord, type Collections, type LibraryFile }
  * and note why below; an older app that meets a newer file refuses it instead of dropping
  * what it doesn't know.
  *   1: movies, viewings, people, collections, genres, tags, lists, goals, settings.
+ *   2: details from Wikidata: movies get wikidataId, wikipediaUrl, overviewSource and altTitles;
+ *      people and collections get wikidataId.
  */
-export const LIBRARY_SCHEMA = 1;
+export const LIBRARY_SCHEMA = 2;
 
 export const NEWER_LIBRARY = 'This library was saved by a newer version of the app.';
 

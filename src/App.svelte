@@ -8,7 +8,11 @@
   import { library } from './lib/store.svelte';
   import { sync } from './lib/sync.svelte';
   import { toasts } from './lib/toast.svelte';
+  import Add from './pages/Add.svelte';
   import Home from './pages/Home.svelte';
+  import Library from './pages/Library.svelte';
+  import MovieForm from './pages/MovieForm.svelte';
+  import MoviePage from './pages/MoviePage.svelte';
   import Settings from './pages/Settings.svelte';
 
   let loadError = $state('');
@@ -109,9 +113,15 @@
     {:else if seg[0] === 'settings'}
       <Settings />
     {:else if seg[0] === 'library'}
-      <ComingSoon title="Library" icon="library" text="Your movies as posters or a list, with Watched, Watchlist and All, filters and sorting." />
+      <Library />
+    {:else if seg[0] === 'add' && seg[1] === 'new'}
+      <MovieForm />
     {:else if seg[0] === 'add'}
-      <ComingSoon title="Add a movie" icon="plus" text="Search TMDB, paste a TMDB, IMDb or Letterboxd link, or type a movie in. This is the next update." />
+      <Add />
+    {:else if seg[0] === 'movie' && seg[1] && seg[2] === 'edit'}
+      {#key seg[1]}<MovieForm movieId={seg[1]} />{/key}
+    {:else if seg[0] === 'movie' && seg[1]}
+      {#key seg[1]}<MoviePage id={seg[1]} />{/key}
     {:else if seg[0] === 'diary'}
       <ComingSoon title="Diary" icon="diary" text="A calendar of what you watched, with a small poster on each day, and a list by month." />
     {:else if seg[0] === 'stats'}

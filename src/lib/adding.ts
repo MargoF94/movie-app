@@ -1,0 +1,293 @@
+// Turning movie details (from Wikidata, or typed in) into records, and spotting movies already in
+// the library. Pure functions: the store saves what they return.
+//
+// Records made from Wikidata get ids from Wikidata's (people and series "wd-Q55400", genres
+// "g-drama"), so two devices adding the same person, series or genre never make two records.
+import { GENRES } from './genres';
+import type { Collections, Movie, MovieCollection, NamedRecord, Person } from './types';
+import { newId, normalize } from './util';
+import type { MovieDetails, PersonRef } from './wikidata';
+
+export const wikidataRecordId = (wikidataId: string): string => `wd-${wikidataId}`;
+
+/** Everything a new movie needs saved: the movie, and the people, genres and series it points to. */
+export interface NewRecords {
+  movie: Movie;
+  people: Person[];
+  genres: NamedRecord[];
+  collections: MovieCollection[];
+}
+
+type Existing = Pick<Collections, 'movies' | 'people' | 'genres' | 'collections'>;
+
+/** Leaves out fields that are undefined or empty lists that aren't required, so library.json stays tidy. */
+function tidy<T extends object>(record: T, keepLists: string[] = []): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (v === undefined || v === '') continue;
+    if (Array.isArray(v) && v.length === 0 && !keepLists.includes(k)) continue;
+    out[k] = v;
+  }
+  return out as T;
+}
+
+const MOVIE_LISTS = ['directorIds', 'writerIds', 'cast', 'genreIds', 'tagIds', 'countries', 'languages'];
+
+/** A movie already in the library that is the same as this one: same Wikidata, TMDB or IMDb id, or same title and year. */
+export function findDuplicate(movies: Movie[], m: Partial<Movie>): Movie | undefined {
+  const live = movies.filter((x) => !x.deleted && x.id !== m.id);
+  if (m.wikidataId) {
+    const hit = live.find((x) => x.wikidataId === m.wikidataId);
+    if (hit) return hit;
+  }
+  if (m.tmdbId) {
+    const hit = live.find((x) => x.tmdbId === m.tmdbId);
+    if (hit) return hit;
+  }
+  if (m.imdbId) {
+    const hit = live.find((x) => x.imdbId === m.imdbId);
+    if (hit) return hit;
+  }
+  if (!m.title?.trim()) return undefined;
+  const titles = new Set([m.title, m.originalTitle].filter((t): t is string => !!t?.trim()).map(normalize));
+  return live.find(
+    (x) =>
+      // Two movies Wikidata tells apart are different, whatever their titles.
+      !(m.wikidataId && x.wikidataId && m.wikidataId !== x.wikidataId) &&
+      (x.year ?? null) === (m.year ?? null) &&
+      [x.title, x.originalTitle].some((t) => !!t && titles.has(normalize(t))),
+  );
+}
+
+/** Finds a genre by its fixed id, then by name; otherwise makes it (or brings a deleted one back). */
+function genreFor(def: { id: string; name: string }, existing: NamedRecord[], now: string): { id: string; record?: NamedRecord } {
+  const live = existing.filter((g) => !g.deleted);
+  const byId = live.find((g) => g.id === def.id);
+  if (byId) return { id: byId.id };
+  const byName = live.find((g) => normalize(g.name) === normalize(def.name));
+  if (byName) return { id: byName.id };
+  const old = existing.find((g) => g.id === def.id);
+  return { id: def.id, record: tidy<NamedRecord>({ ...(old ?? {}), id: def.id, createdAt: old?.createdAt ?? now, updatedAt: now, name: def.name, deleted: undefined }) };
+}
+
+/** Finds a person from Wikidata by id; adds their other names if new. Returns the record to save, if any. */
+function personFor(ref: PersonRef, existing: Person[], now: string): { id: string; record?: Person } {
+  const id = wikidataRecordId(ref.wikidataId);
+  const found = existing.find((p) => p.id === id) ?? existing.find((p) => !p.deleted && p.wikidataId === ref.wikidataId);
+  if (found && !found.deleted) {
+    const known = new Set([found.name, ...found.altNames]);
+    const extra = ref.altNames.filter((n) => !known.has(n));
+    return extra.length ? { id: found.id, record: { ...found, altNames: [...found.altNames, ...extra] } } : { id: found.id };
+  }
+  return {
+    id,
+    record: tidy<Person>(
+      {
+        ...(found ?? {}),
+        id,
+        createdAt: found?.createdAt ?? now,
+        updatedAt: now,
+        name: ref.name,
+        altNames: ref.altNames,
+        wikidataId: ref.wikidataId,
+        deleted: undefined,
+      },
+      ['altNames'],
+    ),
+  };
+}
+
+export interface AddOptions {
+  now: string;
+  id?: string;
+  /** Add it to the watchlist. */
+  watchlist?: boolean;
+  /** What a pasted link told (kept when Wikidata doesn't have it). */
+  keep?: { tmdbId?: number; imdbId?: string; letterboxdUrl?: string };
+}
+
+/** The records for a movie from Wikidata. */
+export function recordsFromDetails(d: MovieDetails, existing: Existing, opts: AddOptions): NewRecords {
+  const { now } = opts;
+  const people = new Map<string, Person>();
+  const idFor = (ref: PersonRef) => {
+    const { id, record } = personFor(ref, [...people.values(), ...existing.people], now);
+    if (record) people.set(record.id, record);
+    return id;
+  };
+  const directorIds = d.directors.map(idFor);
+  const writerIds = d.writers.map(idFor);
+  const cast = d.cast.map((c) => tidy({ personId: idFor(c.person), character: c.character }));
+
+  const genres: NamedRecord[] = [];
+  const genreIds = d.genres.map((def) => {
+    const { id, record } = genreFor(def, [...genres, ...existing.genres], now);
+    if (record) genres.push(record);
+    return id;
+  });
+
+  const collections: MovieCollection[] = [];
+  let collectionId: string | undefined;
+  if (d.collection) {
+    const id = wikidataRecordId(d.collection.wikidataId);
+    const found = existing.collections.find((c) => c.id === id && !c.deleted);
+    collectionId = id;
+    if (!found) {
+      const old = existing.collections.find((c) => c.id === id);
+      collections.push(
+        tidy<MovieCollection>({
+          ...(old ?? {}),
+          id,
+          createdAt: old?.createdAt ?? now,
+          updatedAt: now,
+          name: d.collection.name,
+          wikidataId: d.collection.wikidataId,
+          deleted: undefined,
+        }),
+      );
+    }
+  }
+
+  const movie = tidy<Movie>(
+    {
+      id: opts.id ?? newId(),
+      createdAt: now,
+      updatedAt: now,
+      title: d.title,
+      originalTitle: d.originalTitle,
+      altTitles: d.altTitles,
+      year: d.year,
+      releaseDate: d.releaseDate,
+      runtimeMinutes: d.runtimeMinutes,
+      directorIds: [...new Set(directorIds)],
+      writerIds: [...new Set(writerIds)],
+      cast,
+      genreIds: [...new Set(genreIds)],
+      tagIds: [],
+      countries: d.countries,
+      languages: d.languages,
+      originalLanguage: d.originalLanguage,
+      overview: d.overview,
+      overviewSource: d.overview ? 'wikipedia' : undefined,
+      posterUrl: d.posterUrl,
+      collectionId,
+      collectionNumber: d.collection?.number,
+      wikidataId: d.wikidataId,
+      wikipediaUrl: d.wikipediaUrl,
+      tmdbId: d.tmdbId ?? opts.keep?.tmdbId,
+      imdbId: d.imdbId ?? opts.keep?.imdbId,
+      letterboxdUrl: d.letterboxdUrl ?? opts.keep?.letterboxdUrl,
+      watchlistAt: opts.watchlist ? now : undefined,
+    },
+    MOVIE_LISTS,
+  );
+  return { movie, people: [...people.values()], genres, collections };
+}
+
+/** What the form for typing a movie in (or editing its details) collects. */
+export interface MovieForm {
+  title: string;
+  originalTitle: string;
+  titleReading: string;
+  year: string;
+  runtimeMinutes: string;
+  /** Names, separated by commas. */
+  directors: string;
+  genreIds: string[];
+  /** Genres typed in that don't exist yet. */
+  newGenres: string[];
+  countries: string[];
+  languages: string[];
+  overview: string;
+  posterUrl?: string;
+}
+
+/** People by name: an existing one with this name (or other name), else a new record. */
+function peopleByName(names: string[], existing: Person[], now: string): { ids: string[]; records: Person[] } {
+  const ids: string[] = [];
+  const records: Person[] = [];
+  for (const raw of names) {
+    const name = raw.trim();
+    if (!name) continue;
+    const key = normalize(name);
+    const found = [...records, ...existing].find(
+      (p) => !p.deleted && [p.name, ...p.altNames].some((n) => normalize(n) === key),
+    );
+    if (found) {
+      ids.push(found.id);
+      continue;
+    }
+    const p: Person = { id: newId(), createdAt: now, updatedAt: now, name, altNames: [] };
+    records.push(p);
+    ids.push(p.id);
+  }
+  return { ids: [...new Set(ids)], records };
+}
+
+const toNumber = (s: string): number | undefined => {
+  const n = Number(s.trim());
+  return s.trim() && Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
+};
+
+/** Typed-in details, saved onto a new movie or over an existing one (everything else on it is kept). */
+export function recordsFromForm(
+  form: MovieForm,
+  existing: Existing,
+  opts: { now: string; base?: Movie; watchlist?: boolean; id?: string },
+): NewRecords {
+  const { now, base } = opts;
+  const people = peopleByName(form.directors.split(','), existing.people, now);
+  const genres: NamedRecord[] = [];
+  const genreIds = [...form.genreIds];
+  for (const raw of form.newGenres) {
+    const name = raw.trim();
+    if (!name) continue;
+    const fixed = GENRES.find((g) => normalize(g.name) === normalize(name));
+    const { id, record } = genreFor(fixed ?? { id: newId(), name }, [...genres, ...existing.genres], now);
+    if (record) genres.push(record);
+    genreIds.push(id);
+  }
+  const movie = tidy<Movie>(
+    {
+      ...(base ?? { id: opts.id ?? newId(), createdAt: now, tagIds: [], writerIds: [], cast: [] }),
+      updatedAt: now,
+      title: form.title.trim(),
+      originalTitle: form.originalTitle.trim() || undefined,
+      titleReading: form.titleReading.trim() || undefined,
+      year: toNumber(form.year),
+      runtimeMinutes: toNumber(form.runtimeMinutes),
+      directorIds: people.ids,
+      genreIds: [...new Set(genreIds)],
+      countries: [...new Set(form.countries)],
+      languages: [...new Set(form.languages)],
+      overview: form.overview.trim() || undefined,
+      // A typed overview isn't Wikipedia's; one left as it was keeps its credit.
+      overviewSource: form.overview.trim() && form.overview.trim() === base?.overview?.trim() ? base?.overviewSource : undefined,
+      posterUrl: form.posterUrl || undefined,
+      watchlistAt: base ? base.watchlistAt : opts.watchlist ? now : undefined,
+    } as Movie,
+    MOVIE_LISTS,
+  );
+  return { movie, people: people.records, genres, collections: [] };
+}
+
+/** The form's starting values for a movie (empty for a new one). */
+export function formFor(movie: Movie | undefined, people: Map<string, Person>): MovieForm {
+  return {
+    title: movie?.title ?? '',
+    originalTitle: movie?.originalTitle ?? '',
+    titleReading: movie?.titleReading ?? '',
+    year: movie?.year ? String(movie.year) : '',
+    runtimeMinutes: movie?.runtimeMinutes ? String(movie.runtimeMinutes) : '',
+    directors: (movie?.directorIds ?? [])
+      .map((id) => people.get(id)?.name)
+      .filter(Boolean)
+      .join(', '),
+    genreIds: [...(movie?.genreIds ?? [])],
+    newGenres: [],
+    countries: [...(movie?.countries ?? [])],
+    languages: [...(movie?.languages ?? [])],
+    overview: movie?.overview ?? '',
+    posterUrl: movie?.posterUrl,
+  };
+}

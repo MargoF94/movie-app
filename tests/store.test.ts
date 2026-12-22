@@ -111,3 +111,37 @@ describe('settings', () => {
     expect((await loadAll()).settings).toHaveLength(1);
   });
 });
+
+describe('adding and deleting movies', () => {
+  it('saves a movie with its people and genres, and deletes it with an Undo', async () => {
+    await library.addRecords({
+      movie: movie('m1', { title: 'Orbit Station', directorIds: ['wd-Q1'], genreIds: ['g-drama'] }),
+      people: [{ id: 'wd-Q1', name: 'Mira Kalnins', altNames: [], createdAt: T0, updatedAt: T0 }],
+      genres: [named('g-drama', 'Drama')],
+      collections: [],
+    });
+    expect(library.peopleById.get('wd-Q1')?.name).toBe('Mira Kalnins');
+    expect(library.genresById.get('g-drama')?.name).toBe('Drama');
+    await library.put('viewings', [{ id: 'v1', movieId: 'm1', createdAt: T0, updatedAt: T0, date: '2026-12-01' }]);
+    expect(library.viewings).toHaveLength(1);
+
+    const undo = await library.deleteMovie(library.movie('m1')!);
+    expect(library.movie('m1')).toBeUndefined();
+    expect(library.viewings).toHaveLength(0);
+    const saved = await loadAll();
+    expect(saved.movies[0].deleted).toBe(true);
+    expect(saved.viewings[0].deleted).toBe(true);
+
+    await undo();
+    expect(library.movie('m1')?.title).toBe('Orbit Station');
+    expect(library.viewings).toHaveLength(1);
+  });
+
+  it('puts a movie on the watchlist and takes it off', async () => {
+    await library.put('movies', [movie('m1')]);
+    await library.setWatchlist(library.movie('m1')!, true);
+    expect(library.movie('m1')?.watchlistAt).toBeTruthy();
+    await library.setWatchlist(library.movie('m1')!, false);
+    expect(library.movie('m1')).not.toHaveProperty('watchlistAt');
+  });
+});

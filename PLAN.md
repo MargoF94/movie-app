@@ -5,8 +5,8 @@ an iPhone from Safari (and used on a computer), keeping everything on the device
 private GitHub repository. No server, no account, no ads. Interface in English; titles and names in any
 script (English, Japanese, Russian…).
 
-Status: **phase 1 (Foundation) built and live** at https://margof94.github.io/movie-app/. Phase 2 is planned
-below (movie details from Wikidata and Wikipedia), waiting for a go-ahead.
+Status: **phases 1 (Foundation) and 2 (Adding) built and live** at https://margof94.github.io/movie-app/.
+Next: phase 3 (Logging), to plan with the owner first.
 
 ---
 
@@ -108,7 +108,19 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
    - Tests: 56 unit tests (merging, sync steps, GitHub client, upgrades, store, posters, viewings, backup, CSV);
      18 browser checks (phone dark, phone light, computer) with made-up movies, including a full sync against
      a pretend GitHub, theme, backup round trip, labels and 44 px touch targets.
-2. **Adding** — planned, see below.
+2. ✅ **Adding** (Dec 22, 2026) — details below.
+   - Add tab: search Wikidata by title in any script (a year narrows it), or paste a Wikipedia, IMDb,
+     Letterboxd, TMDB or Wikidata link; a preview with poster, facts, directors, genres and Wikipedia's
+     summary; **Add** or **Add to watchlist**; "In your library" on movies already there.
+   - Type a movie in (works offline), and edit any movie's details with the same form; own picture as poster.
+   - Simple movie page (details, cast, crew, series, links, watchlist, edit, delete with Undo), a simple
+     Library grid (All / Watchlist), Recently added on Home, drawn posters for movies without a picture.
+   - The TMDB key and credit are gone from Settings; it credits Wikidata and Wikipedia instead.
+   - Tests: 107 unit tests (51 new: links, searches, Wikidata answers → records, duplicates, names → codes);
+     30 browser checks (12 new: search and add, link to watchlist, busy/offline messages, typing in with a
+     picture, edit, delete with Undo; nothing sticks out of its card).
+   - Not checked from the build machine: real searches (Wikimedia limits shared cloud addresses) and the
+     small posters in search results; checked with made-up answers shaped like the real ones, and on a real phone.
 3. **Logging:** log a viewing (one tap: today, usual place; details to adjust), ratings, reviews with spoilers,
    watchlist, the movie page (poster colour washed behind it, viewings with edit/delete + Undo, cast and crew,
    collection with previous/next, lists, links), the Library (posters or list, Watched/Watchlist/All, filters,
@@ -120,7 +132,7 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
 6. **Imports:** Letterboxd ZIP and IMDb CSVs, with a preview, matching to Wikidata in small, slow batches
    (IMDb ids match exactly; Letterboxd rows by title and year), confirming unsure matches, safe to run again.
 
-### Phase 2 plan: Adding (to approve)
+### Phase 2: Adding (approved and built Dec 22, 2026)
 
 Movie details come from **Wikidata** (Wikipedia's free database of facts) and **Wikipedia**, asked straight
 from the browser: no key, no account. About 3 small requests per search and 4 per movie added.

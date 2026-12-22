@@ -13,13 +13,15 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
 2. Install it: Share → **Add to Home Screen**.
 3. **Settings → Sync:** your GitHub user name, `movie-data`, and a fine-grained token limited to that
    repository with *Contents: Read and write*. The app shows the steps. Do this once on each device.
-4. **Settings → Movie details:** your free TMDB key (API Read Access Token), for searching movies.
+4. **Add** a movie by searching its title (in any language), pasting a Wikipedia, IMDb, Letterboxd or
+   TMDB link, or typing it in. Details and posters come from Wikidata and Wikipedia, with no key or account.
 5. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.
 
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+Movie details are from [Wikidata](https://www.wikidata.org) (CC0); summaries and posters from
+[Wikipedia](https://www.wikipedia.org) (summaries under CC BY-SA 4.0, credited on each movie).
 
 ## Development
 
@@ -34,4 +36,4 @@ npm run test:browser  # browser checks on the build (Playwright)
 
 Every push is checked, tested and built by `.github/workflows/deploy.yml`; only the default branch is
 published to GitHub Pages, and only when everything passes. Tests and screenshots use made-up movies
-(`tests/fixtures/sample-library.json`); personal data never goes into this repository.
+(`tests/fixtures/sample-library.json`, `tests/fixtures/wikidata.ts`); personal data never goes into this repository.

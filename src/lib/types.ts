@@ -24,6 +24,8 @@ export interface Movie extends BaseRecord {
   originalTitle?: string;
   /** Romanisation of the original title (e.g. Japanese in Latin letters). */
   titleReading?: string;
+  /** The title in other languages (Japanese, Russian…), for searching. */
+  altTitles?: string[];
   year?: number;
   releaseDate?: string; // YYYY-MM-DD
   runtimeMinutes?: number;
@@ -40,11 +42,17 @@ export interface Movie extends BaseRecord {
   originalLanguage?: string;
   /** Markdown. */
   overview?: string;
-  /** A TMDB image path ("/abc.jpg"), a picture kept in the data repo ("repo:posters/…") or a link. */
+  /** Where the overview came from: 'wikipedia' shows a "From Wikipedia" credit (its licence asks for one). */
+  overviewSource?: 'wikipedia';
+  /** A link to a picture (Wikipedia's poster on upload.wikimedia.org), or a picture kept in the data repo ("repo:posters/…"). */
   posterUrl?: string;
   backdropUrl?: string;
   collectionId?: string;
   collectionNumber?: number;
+  /** Wikidata's id for the movie, e.g. "Q155653"; details come from there. */
+  wikidataId?: string;
+  /** The movie's Wikipedia article. */
+  wikipediaUrl?: string;
   tmdbId?: number;
   imdbId?: string; // "tt0000000"
   letterboxdUrl?: string;
@@ -89,6 +97,7 @@ export interface Person extends BaseRecord {
   name: string;
   /** The name in other scripts. */
   altNames: string[];
+  wikidataId?: string;
   tmdbId?: number;
   photoUrl?: string;
   note?: string;
@@ -97,6 +106,7 @@ export interface Person extends BaseRecord {
 /** A franchise or series. */
 export interface MovieCollection extends BaseRecord {
   name: string;
+  wikidataId?: string;
   tmdbCollectionId?: number;
   /** How many movies it has, to show the ones not seen yet. */
   totalCount?: number;
@@ -135,7 +145,7 @@ export type Theme = 'system' | 'light' | 'dark';
 export interface Settings extends BaseRecord {
   id: 'settings';
   theme: Theme;
-  /** TMDB API Read Access Token (or the shorter v3 API key). */
+  /** No longer used (details come from Wikidata since phase 2); kept so it's never dropped. */
   tmdbKey?: string;
   /** ISO 3166-1 country for release dates, e.g. "US". */
   region?: string;

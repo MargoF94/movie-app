@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, getMeta, setMeta } from '../src/lib/db';
-import { discardPoster, isTmdbPath, posterPath, posterSrc, savePoster, syncPosters } from '../src/lib/posters';
+import { discardPoster, posterPath, posterSrc, savePoster, syncPosters } from '../src/lib/posters';
 
 const cfg = { owner: 'someone', repo: 'movie-data', token: 'made-up-token' };
 
@@ -51,11 +51,12 @@ describe('pictures added on the device', () => {
 });
 
 describe('poster addresses', () => {
-  it('turn TMDB paths into TMDB image links, and keep plain links', async () => {
-    expect(isTmdbPath('/kqjL17yufvn9OVLyXYpvtyrFfak.jpg')).toBe(true);
-    expect(isTmdbPath('https://example.com/a.jpg')).toBe(false);
-    expect(await posterSrc('/abc.jpg', 'w185')).toBe('https://image.tmdb.org/t/p/w185/abc.jpg');
-    expect(await posterSrc('https://example.com/a.jpg')).toBe('https://example.com/a.jpg');
+  it('keep secure links as they are and refuse anything else', async () => {
+    expect(await posterSrc('https://upload.wikimedia.org/wikipedia/en/a/ab/Orbit.jpg')).toBe(
+      'https://upload.wikimedia.org/wikipedia/en/a/ab/Orbit.jpg',
+    );
+    expect(await posterSrc('http://example.com/a.jpg')).toBeNull();
+    expect(await posterSrc('/abc.jpg')).toBeNull();
     expect(await posterSrc('javascript:alert(1)')).toBeNull();
   });
 });

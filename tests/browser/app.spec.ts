@@ -1,26 +1,12 @@
 // Browser checks on the built app, at phone size in dark and light mode and on a computer screen,
 // with made-up movies (tests/fixtures/sample-library.json). GitHub's API is answered by the
 // test itself, so nothing real is contacted and no real token is used.
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { dark, phone, smallTargets, watchErrors } from './helpers';
 
 const SAMPLE = fileURLToPath(new URL('../fixtures/sample-library.json', import.meta.url));
-const phone = (info: TestInfo) => info.project.name.startsWith('phone');
-const dark = (info: TestInfo) => info.project.name !== 'phone-light';
-
-/** Fails the test on any error in the page. */
-function watchErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    // The browser also logs failed requests, such as the expected 404 for library.json in a new,
-    // empty data repo; those aren't errors in the app.
-    if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text());
-  });
-  return errors;
-}
-
 async function importSample(page: Page) {
   await page.goto('./#/settings');
   await page.locator('input[type=file]').setInputFiles(SAMPLE);
@@ -29,17 +15,6 @@ async function importSample(page: Page) {
   await expect(dialog).toContainText('8 viewings');
   await dialog.getByRole('button', { name: 'Import' }).click();
   await expect(page.getByText(/Imported \d+ changes/)).toBeVisible();
-}
-
-/** Visible controls smaller than 44 px to tap (text links inside sentences are fine). */
-async function smallTargets(page: Page) {
-  return page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('button, a.btn, nav a, .topbar a, input, select, summary, .sync')]
-      .filter((el) => el.offsetParent !== null && !(el instanceof HTMLInputElement && ['checkbox', 'radio', 'file', 'hidden'].includes(el.type)))
-      .map((el) => ({ el, r: el.getBoundingClientRect() }))
-      .filter(({ r }) => r.width > 0 && (r.height < 43.5 || r.width < 43.5))
-      .map(({ el, r }) => `${el.tagName} "${(el.textContent || el.getAttribute('aria-label') || '').trim()}" ${Math.round(r.width)}×${Math.round(r.height)}`),
-  );
 }
 
 test('opens without errors, and every tab and menu item works', async ({ page }, info) => {
@@ -96,7 +71,7 @@ test('imports a backup, shows the library, and exports it again', async ({ page 
   await page.goto('./#/settings');
   const [backup] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()]);
   const saved = JSON.parse(readFileSync((await backup.path())!, 'utf8'));
-  expect(saved).toMatchObject({ app: 'movie-app', schema: 1 });
+  expect(saved).toMatchObject({ app: 'movie-app', schema: 2 });
   expect(saved.movies).toHaveLength(8);
   expect(backup.suggestedFilename()).toMatch(/^movie-log-\d{4}-\d{2}-\d{2}\.json$/);
 

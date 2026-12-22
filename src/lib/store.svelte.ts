@@ -6,6 +6,7 @@ import * as db from './db';
 import { emptyCollections, mergeCollections, newer } from './merge';
 import { COLLECTION_NAMES } from './types';
 import type { BaseRecord, CollectionName, Collections, Movie, NamedRecord, Settings, Viewing } from './types';
+import type { NewRecords } from './adding';
 import { upgradeCollections, upgrades } from './upgrade';
 import { collator, newId, normalize, nowIso } from './util';
 import { sortViewings } from './viewings';
@@ -34,6 +35,10 @@ class Library {
     }
     return map;
   });
+
+  peopleById = $derived(new Map(this.data.people.filter((p) => !p.deleted).map((p) => [p.id, p])));
+  genresById = $derived(new Map(this.data.genres.filter((g) => !g.deleted).map((g) => [g.id, g])));
+  collectionsById = $derived(new Map(this.data.collections.filter((c) => !c.deleted).map((c) => [c.id, c])));
 
   settings = $derived<Settings>(
     this.data.settings.find((s) => s.id === 'settings' && !s.deleted) ?? defaultSettings(''),
@@ -154,6 +159,29 @@ class Library {
 
   viewingsOf(movieId: string): Viewing[] {
     return this.viewingsByMovie.get(movieId) ?? [];
+  }
+
+  /** Saves a movie with the people, genres and series it points to (those first). */
+  async addRecords(r: NewRecords): Promise<void> {
+    await this.put('people', r.people);
+    await this.put('genres', r.genres);
+    await this.put('collections', r.collections);
+    await this.put('movies', [r.movie]);
+  }
+
+  /** Puts a movie on the watchlist, or takes it off. */
+  async setWatchlist(movie: Movie, on: boolean): Promise<void> {
+    const { watchlistAt: _, ...rest } = movie;
+    await this.put('movies', [on ? { ...rest, watchlistAt: nowIso() } : rest]);
+  }
+
+  /** Deletes a movie and its viewings (they stay as deletion markers, so this reaches other devices). */
+  async deleteMovie(movie: Movie): Promise<Undo> {
+    const viewings = this.data.viewings.filter((v) => v.movieId === movie.id && !v.deleted);
+    const undo = this.#undoFor([['movies', [movie]], ['viewings', viewings]]);
+    await this.remove('viewings', viewings);
+    await this.remove('movies', [movie]);
+    return undo;
   }
 
   // ---- genres and tags ---------------------------------------------------------

@@ -2,14 +2,12 @@
   import { onMount } from 'svelte';
   import ManageNames from '../components/ManageNames.svelte';
   import Modal from '../components/Modal.svelte';
-  import TmdbCredit from '../components/TmdbCredit.svelte';
   import { APP_VERSION, checkForUpdate } from '../lib/appUpdate';
   import { backupJson, moviesCsv, previewBackup, viewingsCsv, type BackupPreview } from '../lib/backup';
   import { COUNTRY_CODES, PLACES, WEEK_STARTS, countryName } from '../lib/constants';
   import { checkRepo } from '../lib/github';
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
-  import { checkTmdbKey } from '../lib/tmdb';
   import { toasts } from '../lib/toast.svelte';
   import type { Place, Theme } from '../lib/types';
   import { formatDate, nowIso, plural, today } from '../lib/util';
@@ -70,33 +68,8 @@
   onMount(() => {
     void sync.fresh().then(() => {
       fresh = true;
-      // A key saved on another device may have just arrived.
-      if (!tmdbKey) tmdbKey = library.settings.tmdbKey ?? '';
     });
   });
-
-  // ---- TMDB ----
-  let tmdbKey = $state(library.settings.tmdbKey ?? '');
-  let checkingKey = $state(false);
-  let keyStatus = $state<{ ok: boolean; message: string } | null>(null);
-
-  async function saveKey() {
-    const key = tmdbKey.trim();
-    if (key === (library.settings.tmdbKey ?? '')) return;
-    await library.saveSettings({ tmdbKey: key || undefined });
-    keyStatus = null;
-    if (key) void testKey();
-  }
-
-  async function testKey() {
-    checkingKey = true;
-    try {
-      const res = await checkTmdbKey(tmdbKey);
-      keyStatus = res.ok ? { ok: true, message: 'TMDB accepted the key. Movie search will use it.' } : { ok: false, message: res.message };
-    } finally {
-      checkingKey = false;
-    }
-  }
 
   // ---- preferences ----
   const countries = COUNTRY_CODES.map((code) => ({ code, name: countryName(code) })).sort((a, b) => a.name.localeCompare(b.name));
@@ -244,40 +217,18 @@
     {/if}
   </section>
 
-  <section class="card stack" aria-labelledby="tmdb-h">
-    <h2 id="tmdb-h">Movie details</h2>
-    <p class="flat small muted">
-      Searching for movies uses TMDB, with your own free key. It’s saved with your library, so your other devices get it too.
+  <section class="card stack" aria-labelledby="details-h">
+    <h2 id="details-h">Movie details</h2>
+    <p class="flat small">
+      Searching, links and posters use <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a>
+      (Wikipedia’s free database of facts) and <a href="https://en.wikipedia.org/" target="_blank" rel="noopener noreferrer">Wikipedia</a>.
+      No key or account is needed.
     </p>
-    <label class="field">
-      <span>TMDB API Read Access Token</span>
-      <input
-        type="password"
-        bind:value={tmdbKey}
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="eyJhbGciOi…"
-        disabled={!fresh}
-        onchange={saveKey}
-      />
-    </label>
-    <div class="row">
-      <button type="button" class="btn" disabled={checkingKey || !tmdbKey.trim()} onclick={testKey}>
-        {checkingKey ? 'Checking…' : 'Check the key'}
-      </button>
-      {#if keyStatus}
-        <span class="small" class:error={!keyStatus.ok} class:ok={keyStatus.ok} role="status">{keyStatus.message}</span>
-      {/if}
-    </div>
-    <details>
-      <summary class="small">How to get a TMDB key</summary>
-      <ol class="small help">
-        <li>Make a free account at <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener noreferrer">themoviedb.org</a> and confirm your email.</li>
-        <li>Profile picture → <strong>Settings</strong> → <strong>API</strong> → ask for a key, as a <strong>Developer</strong>, for personal use. Fill in the short form.</li>
-        <li>Copy the <strong>API Read Access Token</strong> (the long one) and paste it above.</li>
-      </ol>
-    </details>
-    <TmdbCredit />
+    <p class="flat small muted">
+      Facts come from Wikidata, free for anyone to use (CC0). Movie summaries are the first paragraph of their Wikipedia
+      article (CC BY-SA 4.0), credited on each movie. Posters belong to their studios and are shown from Wikipedia.
+      If a movie is missing or wrong there, you can type it in or edit its details here.
+    </p>
   </section>
 
   <section class="card stack" aria-labelledby="prefs-h">
@@ -432,9 +383,6 @@
     margin: 0;
   }
 
-  .ok {
-    color: var(--ok);
-  }
 
   .warn {
     color: var(--warn);

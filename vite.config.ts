@@ -38,12 +38,12 @@ export default defineConfig({
         navigateFallback: 'index.html',
         runtimeCaching: [
           {
-            // TMDB posters and photos seen once stay available offline. Loaded with
+            // Wikipedia's posters seen once stay available offline. Loaded with
             // crossorigin="anonymous", so only real (non-opaque) answers are kept.
-            urlPattern: /^https:\/\/image\.tmdb\.org\/t\/p\//,
+            urlPattern: /^https:\/\/upload\.wikimedia\.org\//,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'tmdb-images',
+              cacheName: 'wikimedia-images',
               cacheableResponse: { statuses: [200] },
               expiration: { maxEntries: 3000, maxAgeSeconds: 365 * 24 * 60 * 60, purgeOnQuotaError: true },
             },

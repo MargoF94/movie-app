@@ -1,7 +1,7 @@
 // Pictures I add (my own poster or a photo). Resized on this device, kept in the posterFiles
 // table, and uploaded to the data repo as posters/<movie id>-<stamp>.webp with the next sync.
-// Records point to them as "repo:posters/…". TMDB posters are stored as TMDB's own image
-// path instead (see posterSrc), and the service worker keeps the ones seen for offline use.
+// Records point to them as "repo:posters/…". Wikipedia's posters are stored as their link
+// instead (see posterSrc), and the service worker keeps the ones seen for offline use.
 import { db, getMeta, setMeta } from './db';
 import { deletePath, getBlob, putBlob, type SyncConfig } from './github';
 
@@ -10,16 +10,6 @@ const DELETE_KEY = 'poster-deletes';
 
 export function isRepoPicture(url: string | undefined): url is string {
   return !!url?.startsWith(REPO_PREFIX);
-}
-
-/** A TMDB image path such as "/abc123.jpg". */
-export function isTmdbPath(url: string | undefined): boolean {
-  return !!url && /^\/[\w-]+\.(jpe?g|png|webp|svg)$/i.test(url);
-}
-
-/** The address of a TMDB image at a given width (w92, w154, w185, w342, w500, w780, original). */
-export function tmdbImage(path: string, size = 'w342'): string {
-  return `https://image.tmdb.org/t/p/${size}${path}`;
 }
 
 /**
@@ -72,9 +62,8 @@ export async function discardPoster(url: string | undefined): Promise<void> {
 const srcCache = new Map<string, Promise<string | null>>();
 
 /** A displayable address for any poster value (an object URL for pictures kept in the data repo). */
-export function posterSrc(url: string, size = 'w342'): Promise<string | null> {
-  if (isTmdbPath(url)) return Promise.resolve(tmdbImage(url, size));
-  if (!url.startsWith(REPO_PREFIX)) return Promise.resolve(/^https?:\/\//.test(url) ? url : null);
+export function posterSrc(url: string): Promise<string | null> {
+  if (!url.startsWith(REPO_PREFIX)) return Promise.resolve(/^https:\/\//.test(url) ? url : null);
   const path = url.slice(REPO_PREFIX.length);
   let p = srcCache.get(path);
   if (!p) {
