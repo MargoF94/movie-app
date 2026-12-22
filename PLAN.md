@@ -5,7 +5,8 @@ an iPhone from Safari (and used on a computer), keeping everything on the device
 private GitHub repository. No server, no account, no ads. Interface in English; titles and names in any
 script (English, Japanese, Russian…).
 
-Status: **phase 1 (Foundation) built.** Phase 2 is planned below, waiting for a go-ahead.
+Status: **phase 1 (Foundation) built and live** at https://margof94.github.io/movie-app/. Phase 2 is planned
+below (movie details from Wikidata and Wikipedia), waiting for a go-ahead.
 
 ---
 
@@ -20,7 +21,7 @@ Status: **phase 1 (Foundation) built.** Phase 2 is planned below, waiting for a 
 | Paths | Relative (`base: './'`), so the app works at `https://<user>.github.io/movie-app/` |
 | Ratings | Half stars, 0.5 to 5. The movie's rating is my opinion now; a viewing's rating is what I thought that day |
 | Status | Worked out, never stored: Watched (a finished viewing), Stopped (only stopped viewings), On the watchlist (`watchlistAt` set) |
-| Movie details | TMDB, with my own free key (API Read Access Token, sent as a Bearer token; the short v3 key also works) |
+| Movie details | Wikidata and Wikipedia, asked straight from the browser: no key, no account, no sign-up (Dec 22, 2026: TMDB dropped, because its key form asks for a name, address and phone number) |
 | Look | Dark mode on an iPhone first; a calm plum-slate palette like Reading Log's; text contrast ≥ 4.5:1 in both themes |
 | Later | TV shows, a Year in Movies picture, where to watch, release reminders, a poster maker |
 
@@ -40,8 +41,8 @@ movie-data/ (private)
   whether changes are waiting, poster deletions to do, screen choices.
 - **Pictures added on the device** (`posterFiles` table): path, image, and whether it still has to be uploaded.
   Replaced pictures are removed from the repository on a later sync.
-- **TMDB posters** are stored as TMDB's image path (`/abc.jpg`), shown from `image.tmdb.org`; the service
-  worker keeps the ones seen (up to 3,000, a year) for offline use.
+- **Wikipedia posters** are stored as their link on `upload.wikimedia.org`, not copied into the repository; the
+  service worker keeps the ones seen (up to 3,000, a year) for offline use.
 - **Upgrades:** each new table is a new Dexie version; old records are brought up to date on load and when a
   copy comes in, by steps that are safe to run twice and never drop a field the app doesn't know.
 - **Backup:** Settings → Download backup (the same format as `library.json`) and Import backup (shows what's
@@ -77,19 +78,19 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
 
 | Collection | One record is | Fields |
 |---|---|---|
-| `movies` | A movie I watched or want to | title, originalTitle, titleReading, year, releaseDate, runtimeMinutes, directorIds, writerIds, cast (`{personId, character}`, first 10), genreIds, tagIds, countries, languages, originalLanguage, overview, posterUrl, backdropUrl, collectionId, collectionNumber, tmdbId, imdbId, letterboxdUrl, watchlistAt, rating, review, reviewSpoiler, favorite, notes, pinnedAt |
+| `movies` | A movie I watched or want to | title, originalTitle, titleReading, year, releaseDate, runtimeMinutes, directorIds, writerIds, cast (`{personId, character}`, first 10), genreIds, tagIds, countries, languages, originalLanguage, overview, posterUrl, backdropUrl, collectionId, collectionNumber, wikidataId, tmdbId, imdbId, letterboxdUrl, watchlistAt, rating, review, reviewSpoiler, favorite, notes, pinnedAt |
 | `viewings` | One time I watched (or started) a movie | movieId, date, place, service, venue, with, format, rating, note, stoppedAtMinutes |
-| `people` | A director, actor or writer | name, altNames, tmdbId, photoUrl, note |
-| `collections` | A franchise | name, tmdbCollectionId, totalCount, notes |
+| `people` | A director, actor or writer | name, altNames, wikidataId, tmdbId, photoUrl, note |
+| `collections` | A franchise | name, wikidataId, tmdbCollectionId, totalCount, notes |
 | `genres`, `tags` | A name to sort by | name |
 | `lists` | One of my lists | name, description, entries (`{movieId, note}`), ranked |
 | `goals` | One year's target (id `goal-<year>`) | year, movies, hours |
-| `settings` | Preferences (one record, id `settings`) | theme, tmdbKey, region, place, weekStart, homeSections |
+| `settings` | Preferences (one record, id `settings`) | theme, region, place, weekStart, homeSections (`tmdbKey` from phase 1 is kept but no longer used) |
 
 - Rewatches are worked out from earlier finished viewings of the same movie; undated old viewings count as the earliest.
 - A stopped viewing counts only the minutes watched; runtime is what hours-watched use.
-- Records made from TMDB (people, genres, collections) will get ids from TMDB's (`tmdb-person-123`), so two
-  devices adding the same person never make two records.
+- Records made from Wikidata (people, collections) get ids from Wikidata's (`wd-Q55400`), so two devices adding
+  the same person never make two records. `wikidataId` is added in phase 2 (library file schema 2).
 
 ## 5. Build phases
 
@@ -116,32 +117,55 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
    (month calendar with posters, list by month).
 5. **Stats, goals, Home:** stats for any period with a table view under every chart, yearly goal and pace,
    Home sections I choose and order.
-6. **Imports:** Letterboxd ZIP and IMDb CSVs, with a preview, matching to TMDB in small batches, confirming
-   unsure matches, safe to run again.
+6. **Imports:** Letterboxd ZIP and IMDb CSVs, with a preview, matching to Wikidata in small, slow batches
+   (IMDb ids match exactly; Letterboxd rows by title and year), confirming unsure matches, safe to run again.
 
 ### Phase 2 plan: Adding (to approve)
 
-- **Add tab:** one box. Typing a title searches TMDB (`search/movie`, with the year when typed, e.g.
-  "Orbit 2023"); results show poster, title, year, original title and director, and say "In your library"
-  when it's already there. Pasting a TMDB link uses its id; an IMDb link goes through `find/{tt id}`; a
-  Letterboxd link becomes a title search from its name and the link is kept on the movie.
-- **Choosing a result** fetches its details (`movie/{id}?append_to_response=credits,release_dates,external_ids`)
-  and saves the movie with its directors, writers, first 10 of the cast, genres, countries, languages, runtime,
-  overview, poster and franchise (`collection/{id}` for its total). Release date for my country when set.
+Movie details come from **Wikidata** (Wikipedia's free database of facts) and **Wikipedia**, asked straight
+from the browser: no key, no account. About 3 small requests per search and 4 per movie added.
+
+Checked on Dec 22, 2026 with five movies (Spirited Away, Brother 1997, Aftersun, Perfect Days, One Battle After
+Another): all had titles in English, Japanese and Russian, directors, writers, running time, release dates by
+country, IMDb, TMDB and Letterboxd ids, and a poster on English Wikipedia; four had cast lists, mostly with
+character names (the animated one lists its voice cast separately). Searching couldn't be tried from the build
+machine: Wikimedia limits requests from shared cloud addresses, so it is tried on a real device.
+
+- **Add tab:** one box. Typing a title searches Wikidata in any script (`list=search`, limited to films with
+  `haswbstatement`; a year typed after the title narrows it, e.g. "Brother 1997"). Results show the poster,
+  title, year, original title and Wikidata's one-line description ("2001 film by Hayao Miyazaki"), and say
+  "In your library" when it's already there.
+- **Pasting a link** finds the exact movie through the ids Wikidata stores: TMDB (P4947), IMDb (P345),
+  Letterboxd (P6127, the film's name in the link) and Wikipedia links. With no match it becomes a title
+  search, and the link is kept on the movie.
+- **Choosing a result** reads the movie (`wbgetentities`), the names it points to (people, genres, countries,
+  languages, series) in one more request, and the Wikipedia summary (`page/summary`) for the poster and the
+  overview. It saves: title, original title, year and release date (for my country when set), runtime
+  (minutes), directors, writers, first 10 of the cast (voice cast for animation) with characters when given,
+  genres (tidied into a short familiar list: Drama, Comedy, Animation, Thriller…), countries and languages
+  (ISO codes), series and part number, and the Wikidata, TMDB, IMDb and Letterboxd ids. The overview is
+  Wikipedia's first paragraph, with a "From Wikipedia" link (Wikipedia's text licence asks for credit).
   Two buttons: **Add to watchlist** and **Add** (logging a viewing arrives in phase 3).
-- **Typing it in:** a form for anything TMDB doesn't have, working offline: title, original title, reading,
-  year, runtime, directors, genres, countries, languages, overview, poster.
-- **Posters:** TMDB's, a photo or picture I upload (resized on the device, synced as `posters/…`), or a drawn
-  placeholder with the title and year on a colour picked from the title. Shown everywhere at 2:3.
+- **People** get their name in English and in the movie's own language (宮崎駿, Алексей Балабанов) as other
+  names, and an id from Wikidata's, so the same person is never added twice.
+- **Typing it in:** a form for anything Wikidata doesn't have, working offline: title, original title,
+  reading, year, runtime, directors, genres, countries, languages, overview, poster.
+- **Posters:** Wikipedia's, a photo or picture I upload (resized on the device, synced as `posters/…`), or a
+  drawn placeholder with the title and year on a colour picked from the title. Shown everywhere at 2:3.
 - **A simple movie page** to see what was added and edit its details (the full page comes in phase 3).
-- **Duplicates:** checked by TMDB id, then IMDb id, then title and year.
-- Unit tests for link parsing, TMDB answers → records (with made-up answers), duplicates and placeholders;
-  browser checks for searching (TMDB answered by the test), adding, typing in and posters.
+- **Duplicates:** checked by Wikidata id, then TMDB id, then IMDb id, then title and year.
+- **Settings and Home:** the TMDB key section and the "Find movie details" card go; Settings says where
+  details come from, with credit to Wikidata and Wikipedia.
+- **Weaker than TMDB:** small or very new movies may be missing or thin (type the rest in), fewer posters,
+  and the cast is often in no particular order.
+- Unit tests for link parsing, Wikidata answers → records (made-up answers shaped like the real ones checked
+  above), runtime units, release date by country, duplicates and placeholders; browser checks for searching
+  (answered by the test), adding, typing in and posters.
 
 ## 6. Not possible / changed
 
 | Wish | Result |
 |---|---|
-| Fetching Letterboxd pages | Letterboxd has no API the app can call: a film link becomes a title search, and the link is kept. |
+| Fetching Letterboxd pages | Letterboxd has no API the app can call: a film link finds the movie through the Letterboxd id Wikidata stores, or becomes a title search; the link is kept. |
 | IMDb watch dates | IMDb's export has no watch dates: imported viewings come without a date unless the date rated is used. |
-| TMDB's attribution pages | Couldn't be opened from the build environment; the notice wording and logo rules were confirmed through search results (TMDB's FAQ and API terms). The logo is TMDB's, in one of their colours, from Simple Icons. |
+| TMDB for movie details | Its free key needs a name, address and phone number on a form, which I don't want to give. Wikidata and Wikipedia instead (no key); TMDB ids are still saved when Wikidata knows them. |
