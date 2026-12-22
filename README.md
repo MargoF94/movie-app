@@ -15,7 +15,11 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    repository with *Contents: Read and write*. The app shows the steps. Do this once on each device.
 4. **Add** a movie by searching its title (in any language), pasting a Wikipedia, IMDb, Letterboxd or
    TMDB link, or typing it in. Details and posters come from Wikidata and Wikipedia, with no key or account.
-5. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+   Add it as **Watched** (it asks which day), **Currently watching** or **Want to watch**.
+5. **Statuses:** on a movie's page, the status button changes it: Want to watch, Currently watching, Watched,
+   Didn't finish (with how far you got), or Watched it again. Every viewing is listed there to edit or delete,
+   and the Library has a tab for each status.
+6. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.

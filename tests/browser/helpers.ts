@@ -1,5 +1,20 @@
 // Shared by the browser checks.
-import type { Page, TestInfo } from '@playwright/test';
+import { expect, type Page, type TestInfo } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+
+/** Made-up movies, saved as an app of schema 1 would have (tests/fixtures/make-sample-library.mjs). */
+export const SAMPLE = fileURLToPath(new URL('../fixtures/sample-library.json', import.meta.url));
+
+/** Imports the made-up library from Settings. */
+export async function importSample(page: Page) {
+  await page.goto('./#/settings');
+  await page.locator('input[type=file]').setInputFiles(SAMPLE);
+  const dialog = page.getByRole('dialog', { name: 'Import this backup?' });
+  await expect(dialog).toContainText('8 movies');
+  await expect(dialog).toContainText('8 viewings');
+  await dialog.getByRole('button', { name: 'Import' }).click();
+  await expect(page.getByText(/Imported \d+ changes/)).toBeVisible();
+}
 
 export const phone = (info: TestInfo) => info.project.name.startsWith('phone');
 export const dark = (info: TestInfo) => info.project.name !== 'phone-light';

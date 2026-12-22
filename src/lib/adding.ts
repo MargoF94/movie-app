@@ -5,8 +5,25 @@
 // "g-drama"), so two devices adding the same person, series or genre never make two records.
 import { GENRES } from './genres';
 import type { Collections, Movie, MovieCollection, NamedRecord, Person } from './types';
-import { newId, normalize } from './util';
+import { formatDate, newId, normalize, toDateString, today } from './util';
+import type { StatusDetails } from './viewings';
 import type { MovieDetails, PersonRef } from './wikidata';
+
+/** “Added “Aftersun” as watched yesterday.”, and so on. */
+export function addedMessage(title: string, status: 'want' | 'watching' | 'watched', when: StatusDetails): string {
+  if (status === 'want') return `Added “${title}” to your watchlist.`;
+  if (status === 'watching') return `Added “${title}” as currently watching.`;
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const day = !when.date
+    ? ''
+    : when.date === today()
+      ? ' today'
+      : when.date === toDateString(yesterday)
+        ? ' yesterday'
+        : ` on ${formatDate(when.date)}`;
+  return `Added “${title}” as watched${day}.`;
+}
 
 export const wikidataRecordId = (wikidataId: string): string => `wd-${wikidataId}`;
 

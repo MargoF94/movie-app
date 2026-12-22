@@ -28,7 +28,7 @@ describe('movies.csv and viewings.csv', () => {
     expect(station).toMatchObject({ Title: 'The Station at Summer’s End', Directors: 'Sumiko Takamura', Genres: 'Drama', Status: 'Watched', 'Times watched': '1', Rating: '5' });
     const lanterns = rows.find((r) => r.Title === 'Paper Lanterns at Dusk')!;
     expect(lanterns).toMatchObject({ Tags: 'comfort watch; rainy day', 'Times watched': '2', 'Last watched': '2026-11-29', Favorite: 'yes' });
-    expect(rows.find((r) => r.Title === 'The Cartographer’s Dog')!.Status).toBe('Stopped');
+    expect(rows.find((r) => r.Title === 'The Cartographer’s Dog')!.Status).toBe('Didn’t finish');
     expect(rows.find((r) => r.Title === 'Night Market Detectives')!['On watchlist since']).toBe('2026-03-10');
     expect(rows).toHaveLength(8);
   });
@@ -38,7 +38,8 @@ describe('movies.csv and viewings.csv', () => {
     expect(rows[0]).toMatchObject({ Date: '', Title: 'Saltwater Hymns', Where: 'Disc' });
     const second = rows.filter((r) => r.Title === 'Paper Lanterns at Dusk');
     expect(second.map((r) => r.Rewatch)).toEqual(['', 'yes']);
-    expect(rows.find((r) => r.Title === 'The Cartographer’s Dog')).toMatchObject({ 'Stopped at (min)': '40', 'Minutes watched': '40' });
+    expect(rows.find((r) => r.Title === 'The Cartographer’s Dog')).toMatchObject({ Finished: 'Didn’t finish', 'Got to (min)': '40', 'Minutes watched': '40' });
+    expect(rows[0].Finished).toBe('Finished');
     expect(rows.find((r) => r.Where === 'Cinema' && r.Format === 'IMAX')).toMatchObject({ Cinema: 'Odeon Riverside', With: 'Sam, Lou' });
   });
 });

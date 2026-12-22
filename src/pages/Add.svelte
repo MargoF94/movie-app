@@ -12,19 +12,21 @@
 
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import AddAs from '../components/AddAs.svelte';
   import Icon from '../components/Icon.svelte';
   import Poster from '../components/Poster.svelte';
-  import { findDuplicate, recordsFromDetails } from '../lib/adding';
-  import { countryName } from '../lib/constants';
+  import { addedMessage, findDuplicate, recordsFromDetails } from '../lib/adding';
+  import { countryName, STATUS_LABEL } from '../lib/constants';
   import { router } from '../lib/router.svelte';
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
   import { formatMinutes, nowIso, plural } from '../lib/util';
+  import type { StatusDetails } from '../lib/viewings';
   import { fetchMovie, LookupError, lookupLink, parseLink, searchMovies, type MovieDetails } from '../lib/wikidata';
 
   // Adding a movie: search Wikidata by title, or paste a link; choose a result to see its details,
-  // then add it (or put it on the watchlist). Anything not there can be typed in.
+  // then add it as Watched, Currently watching or Want to watch. Anything not there can be typed in.
   let query = $state(last.query);
   let results = $state.raw<Candidate[]>(last.results);
   let message = $state(last.message);
@@ -135,17 +137,18 @@
         : undefined,
   );
 
-  async function add(watchlist: boolean) {
+  async function add(status: 'want' | 'watching' | 'watched', when: StatusDetails) {
     if (!details || saving) return;
     saving = true;
     try {
       // People and series may already have come from another device: use their latest copy.
       await sync.fresh();
       if (existing) return;
-      const records = recordsFromDetails(details, library.data, { now: nowIso(), watchlist, keep });
+      const records = recordsFromDetails(details, library.data, { now: nowIso(), watchlist: status === 'want', keep });
       await library.addRecords(records);
+      if (status !== 'want') await library.setStatus(records.movie, status, when);
       const { id, title } = records.movie;
-      toasts.show(watchlist ? `Added “${title}” to your watchlist.` : `Added “${title}”.`, 'info', undefined, {
+      toasts.show(addedMessage(title, status, when), 'info', undefined, {
         label: 'Open',
         run: () => router.go(`/movie/${id}`),
       });
@@ -158,6 +161,7 @@
 
   const names = (list: { name: string }[]) => list.map((p) => p.name).join(', ');
 </script>
+
 
 <h1>Add a movie</h1>
 
@@ -241,17 +245,15 @@
           <p class="flat small"><span class="muted">With</span> {details.cast.slice(0, 4).map((c) => c.person.name).join(', ')}</p>
         {/if}
         {#if existing}
+          {@const status = library.status(existing.id)}
           <div class="row">
-            <span class="have"><Icon name="check" size={18} /> In your library</span>
+            <span class="have">
+              <Icon name="check" size={18} /> In your library{status === 'none' ? '' : `: ${STATUS_LABEL[status].toLowerCase()}`}
+            </span>
             <a class="btn primary" href="#/movie/{existing.id}">Open</a>
           </div>
         {:else}
-          <div class="row">
-            <button type="button" class="btn primary" disabled={saving} onclick={() => add(false)}>
-              <Icon name="plus" size={18} /> Add
-            </button>
-            <button type="button" class="btn" disabled={saving} onclick={() => add(true)}>Add to watchlist</button>
-          </div>
+          <AddAs movieTitle={details.title} runtime={details.runtimeMinutes} disabled={saving} onadd={add} />
         {/if}
       {/if}
     </section>

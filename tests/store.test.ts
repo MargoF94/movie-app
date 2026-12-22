@@ -139,9 +139,55 @@ describe('adding and deleting movies', () => {
 
   it('puts a movie on the watchlist and takes it off', async () => {
     await library.put('movies', [movie('m1')]);
-    await library.setWatchlist(library.movie('m1')!, true);
+    expect(library.status('m1')).toBe('none');
+    await library.setStatus(library.movie('m1')!, 'want');
     expect(library.movie('m1')?.watchlistAt).toBeTruthy();
-    await library.setWatchlist(library.movie('m1')!, false);
+    expect(library.status('m1')).toBe('want');
+    await library.setStatus(library.movie('m1')!, 'none');
     expect(library.movie('m1')).not.toHaveProperty('watchlistAt');
+    expect(library.status('m1')).toBe('none');
+  });
+});
+
+describe('statuses', () => {
+  it('logs and finishes viewings, and Undo puts back exactly what was there', async () => {
+    await library.put('movies', [movie('m1', { watchlistAt: T0 })]);
+    expect(library.status('m1')).toBe('want');
+
+    const undoStart = await library.setStatus(library.movie('m1')!, 'watching', { date: '2026-12-20' });
+    expect(library.status('m1')).toBe('watching');
+    expect(library.movie('m1')).not.toHaveProperty('watchlistAt');
+    expect(library.viewingsOf('m1')).toMatchObject([{ date: '2026-12-20', outcome: 'watching' }]);
+
+    const undoFinish = await library.setStatus(library.movie('m1')!, 'watched', { date: '2026-12-22' });
+    expect(library.status('m1')).toBe('watched');
+    expect(library.viewingsOf('m1')).toHaveLength(1);
+    expect(library.viewingsOf('m1')[0]).not.toHaveProperty('outcome');
+
+    await undoFinish!();
+    expect(library.status('m1')).toBe('watching');
+    expect(library.viewingsOf('m1')[0].date).toBe('2026-12-20');
+    await undoStart!();
+    expect(library.status('m1')).toBe('want');
+    expect(library.viewingsOf('m1')).toHaveLength(0);
+    // The started viewing stays as a deletion marker, so the Undo reaches other devices.
+    expect((await loadAll()).viewings[0].deleted).toBe(true);
+
+    expect(await library.setStatus(library.movie('m1')!, 'want')).toBeNull();
+  });
+
+  it('edits and deletes single viewings, with Undo', async () => {
+    await library.put('movies', [movie('m1')]);
+    await library.setStatus(library.movie('m1')!, 'watched', {});
+    const v = library.viewingsOf('m1')[0];
+    expect(v).not.toHaveProperty('date');
+    const undoEdit = await library.saveViewing({ ...v, date: '2020-05-01' });
+    expect(library.viewingsOf('m1')[0].date).toBe('2020-05-01');
+    await undoEdit();
+    expect(library.viewingsOf('m1')[0]).not.toHaveProperty('date');
+    const undoDelete = await library.deleteViewing(library.viewingsOf('m1')[0]);
+    expect(library.status('m1')).toBe('none');
+    await undoDelete();
+    expect(library.status('m1')).toBe('watched');
   });
 });

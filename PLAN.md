@@ -5,8 +5,8 @@ an iPhone from Safari (and used on a computer), keeping everything on the device
 private GitHub repository. No server, no account, no ads. Interface in English; titles and names in any
 script (English, Japanese, Russian…).
 
-Status: **phases 1 (Foundation) and 2 (Adding) built and live** at https://margof94.github.io/movie-app/.
-Next: phase 3 (Logging), to plan with the owner first.
+Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026) at
+https://margof94.github.io/movie-app/. Next: the rest of phase 3 (Logging), to plan with the owner first.
 
 ---
 
@@ -20,7 +20,7 @@ Next: phase 3 (Logging), to plan with the owner first.
 | Routing | Address hash (`#/library`, `#/movie/<id>`), so refreshing works on GitHub Pages |
 | Paths | Relative (`base: './'`), so the app works at `https://<user>.github.io/movie-app/` |
 | Ratings | Half stars, 0.5 to 5. The movie's rating is my opinion now; a viewing's rating is what I thought that day |
-| Status | Worked out, never stored: Watched (a finished viewing), Stopped (only stopped viewings), On the watchlist (`watchlistAt` set) |
+| Status | Want to watch, Currently watching, Watched, Didn't finish (as Reading Log's statuses). Worked out, never stored, from the viewings and `watchlistAt`: see "Statuses" below |
 | Movie details | Wikidata and Wikipedia, asked straight from the browser: no key, no account, no sign-up (Dec 22, 2026: TMDB dropped, because its key form asks for a name, address and phone number) |
 | Look | Dark mode on an iPhone first; a calm plum-slate palette like Reading Log's; text contrast ≥ 4.5:1 in both themes |
 | Later | TV shows, a Year in Movies picture, where to watch, release reminders, a poster maker |
@@ -60,7 +60,7 @@ movie-data/ (private)
 - **When:** on opening the app; on coming back to it; 3 seconds after the last change; at once when the app
   goes to the background with changes waiting; when the device comes back online; from Sync now.
   Connection trouble or GitHub being busy: tries again by itself after 30 s, 1 min, 2 min… up to 5 min.
-- **Versions:** `library.json` has `"schema": 1`. It goes up whenever a kind of record is added or changed.
+- **Versions:** `library.json` has a `schema` number (3 since statuses). It goes up whenever a kind of record is added or changed.
   An older app that meets a newer file says "This library was saved by a newer version of the app", keeps
   its data, uploads nothing, and updates itself.
 - **Status** in the top bar (side menu on a computer): Synced, Changes waiting, Syncing…, Offline, Can't sync,
@@ -79,7 +79,7 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
 | Collection | One record is | Fields |
 |---|---|---|
 | `movies` | A movie I watched or want to | title, originalTitle, titleReading, year, releaseDate, runtimeMinutes, directorIds, writerIds, cast (`{personId, character}`, first 10), genreIds, tagIds, countries, languages, originalLanguage, overview, posterUrl, backdropUrl, collectionId, collectionNumber, wikidataId, tmdbId, imdbId, letterboxdUrl, watchlistAt, rating, review, reviewSpoiler, favorite, notes, pinnedAt |
-| `viewings` | One time I watched (or started) a movie | movieId, date, place, service, venue, with, format, rating, note, stoppedAtMinutes |
+| `viewings` | One time I watched (or started) a movie | movieId, date, place, service, venue, with, format, rating, note, outcome (unset: finished; `watching`; `stopped`), stoppedAtMinutes (how far I got) |
 | `people` | A director, actor or writer | name, altNames, wikidataId, tmdbId, photoUrl, note |
 | `collections` | A franchise | name, wikidataId, tmdbCollectionId, totalCount, notes |
 | `genres`, `tags` | A name to sort by | name |
@@ -88,7 +88,24 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
 | `settings` | Preferences (one record, id `settings`) | theme, region, place, weekStart, homeSections (`tmdbKey` from phase 1 is kept but no longer used) |
 
 - Rewatches are worked out from earlier finished viewings of the same movie; undated old viewings count as the earliest.
-- A stopped viewing counts only the minutes watched; runtime is what hours-watched use.
+- A stopped viewing counts only the minutes watched; runtime is what hours-watched use. A viewing still in
+  progress counts the minutes watched so far; the diary and stats leave it out until it's finished or stopped.
+- `outcome` is added in schema 3. Viewings saved before it are stopped when they have `stoppedAtMinutes`.
+
+### Statuses (Dec 22, 2026)
+
+- **Want to watch** while `watchlistAt` is newer than the last viewing logged (so a watched movie can go back on
+  the watchlist to watch again, and an old watchlist mark from another device doesn't hide a viewing logged since).
+- **Currently watching** while a viewing is in progress (`outcome: 'watching'`); it wins over everything.
+- Otherwise the **latest viewing** decides: **Watched** if I finished it, **Didn't finish** if I stopped part
+  way (giving up on a rewatch too; the earlier viewing still counts as watched in stats).
+- Movies added before statuses with nothing logged have no status ("Set status").
+- Changing it (the menu on the movie page, or the buttons when adding): Want to watch and Currently watching
+  apply at once (started today); Watched and Didn't finish ask which day (today, yesterday, another day, I don't
+  remember), and Didn't finish how far I got. Finishing or stopping changes the viewing in progress; starting,
+  finishing or stopping takes the movie off the watchlist; back to Want to watch (or "Not watching it after all")
+  drops the viewing in progress. Every change has Undo. "Watched it again…" logs a rewatch.
+- On hold (Reading Log has it) is left out for now: a paused movie stays Currently watching.
 - Records made from Wikidata (people, collections) get ids from Wikidata's (`wd-Q55400`), so two devices adding
   the same person never make two records. `wikidataId` is added in phase 2 (library file schema 2).
 
@@ -121,6 +138,13 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
      picture, edit, delete with Undo; nothing sticks out of its card).
    - Not checked from the build machine: real searches (Wikimedia limits shared cloud addresses) and the
      small posters in search results; checked with made-up answers shaped like the real ones, and on a real phone.
+   **Statuses** (Dec 22, 2026, asked for by the owner): Want to watch, Currently watching, Watched, Didn't
+   finish, from a menu on the movie page and when adding ("Add as"); "When did you watch it?" asks the day;
+   "Your viewings" on the movie page (edit, delete with Undo, rewatches marked); Library tabs per status with
+   counts (`?show=want|watching|watched|stopped`; the old `?show=watchlist` still works); Currently watching and
+   status counts on Home. Tests: 120 unit tests (status rules, every change between statuses, Undo); 39 browser
+   checks (new: status menu by keyboard and touch, finishing on another day, a rewatch, Didn't finish with
+   minutes, editing and deleting a viewing, tabs that fit across a phone).
 3. **Logging:** log a viewing (one tap: today, usual place; details to adjust), ratings, reviews with spoilers,
    watchlist, the movie page (poster colour washed behind it, viewings with edit/delete + Undo, cast and crew,
    collection with previous/next, lists, links), the Library (posters or list, Watched/Watchlist/All, filters,

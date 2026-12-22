@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import AddAs from '../components/AddAs.svelte';
   import Icon from '../components/Icon.svelte';
   import Poster from '../components/Poster.svelte';
-  import { findDuplicate, formFor, recordsFromForm, type MovieForm } from '../lib/adding';
+  import { addedMessage, findDuplicate, formFor, recordsFromForm, type MovieForm } from '../lib/adding';
   import { allLanguageCodes, COUNTRY_CODES, countryName, languageName } from '../lib/constants';
   import { GENRES } from '../lib/genres';
   import { discardPoster, isRepoPicture, resizeImage, savePoster } from '../lib/posters';
@@ -11,6 +12,7 @@
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
   import { collator, newId, normalize, nowIso } from '../lib/util';
+  import type { StatusDetails } from '../lib/viewings';
 
   // Typing a movie in (anything Wikidata doesn't have; works offline), or editing a movie's
   // details. Only the fields shown here change; everything else on the movie is kept.
@@ -104,23 +106,31 @@
   }
 
   // ---- saving ----
-  async function save(watchlist = false) {
+
+  /** Says what to fix, if anything; true when the form can be saved. */
+  function validate(): boolean {
     error = '';
     if (!form.title.trim()) {
       error = 'Give the movie a title.';
-      await tick();
-      titleInput?.focus();
-      return;
+      void tick().then(() => titleInput?.focus());
+      return false;
     }
     const year = Number(form.year);
     if (form.year.trim() && !(Number.isInteger(year) && year >= 1870 && year <= new Date().getFullYear() + 10)) {
       error = 'The year should be four digits, such as 1997.';
-      return;
+      return false;
     }
     if (form.runtimeMinutes.trim() && !(Number(form.runtimeMinutes) > 0)) {
       error = 'The running time should be a number of minutes, such as 95.';
-      return;
+      return false;
     }
+    return true;
+  }
+
+  /** Saves the details; a new movie is added with a status. */
+  async function save(status?: 'want' | 'watching' | 'watched', when: StatusDetails = {}) {
+    if (!validate()) return;
+    const year = Number(form.year);
     saving = true;
     try {
       await sync.fresh();
@@ -137,11 +147,12 @@
       }
       let posterUrl = form.posterUrl;
       if (picked) posterUrl = await savePoster(id, await resizeImage(picked));
-      const records = recordsFromForm({ ...form, posterUrl }, library.data, { now, base: base ?? undefined, watchlist, id });
+      const records = recordsFromForm({ ...form, posterUrl }, library.data, { now, base: base ?? undefined, watchlist: status === 'want', id });
       await library.addRecords(records);
+      if (!base && status && status !== 'want') await library.setStatus(records.movie, status, when);
       // A picture of mine that was replaced or removed goes from the data repository too.
       if (base?.posterUrl && base.posterUrl !== posterUrl && isRepoPicture(base.posterUrl)) await discardPoster(base.posterUrl);
-      toasts.show(base ? 'Saved.' : watchlist ? `Added “${records.movie.title}” to your watchlist.` : `Added “${records.movie.title}”.`);
+      toasts.show(base || !status ? 'Saved.' : addedMessage(records.movie.title, status, when));
       router.go(`/movie/${id}`, !!base);
     } catch (err) {
       error = err instanceof Error ? err.message : 'Couldn’t save. Try again.';
@@ -166,7 +177,8 @@
     class="stack page"
     onsubmit={(e) => {
       e.preventDefault();
-      void save(false);
+      // Adding: the status buttons save (Enter in a field does nothing).
+      if (editing) void save();
     }}
   >
     {#if !ready}<p class="small muted" role="status">Getting the latest changes…</p>{/if}
@@ -301,21 +313,35 @@
 
     {#if error}<p class="flat error" role="alert">{error}</p>{/if}
 
-    <div class="row">
-      {#if editing}
+    {#if editing}
+      <div class="row">
         <button class="btn primary" disabled={!ready || saving}>{saving ? 'Saving…' : 'Save'}</button>
-      {:else}
-        <button class="btn primary" disabled={saving}><Icon name="plus" size={18} /> Add</button>
-        <button type="button" class="btn" disabled={saving} onclick={() => save(true)}>Add to watchlist</button>
-      {/if}
-      <button type="button" class="btn ghost" onclick={cancel}>Cancel</button>
-    </div>
+        <button type="button" class="btn ghost" onclick={cancel}>Cancel</button>
+      </div>
+    {/if}
   </form>
+  {#if !editing}
+    <!-- Outside the form: the day it was watched is asked in a form of its own. -->
+    <div class="stack page adding">
+      <AddAs
+        movieTitle={form.title || 'Untitled'}
+        runtime={Number(form.runtimeMinutes) || undefined}
+        disabled={saving}
+        check={validate}
+        onadd={(status, when) => void save(status, when)}
+      />
+      <div class="row"><button type="button" class="btn ghost" onclick={cancel}>Cancel</button></div>
+    </div>
+  {/if}
 {/if}
 
 <style>
   .page {
     max-width: 760px;
+  }
+
+  .adding {
+    margin-top: 1rem;
   }
 
   .plain {

@@ -33,7 +33,7 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | File | Role |
 |---|---|
 | `src/lib/types.ts` | Data model: nine collections (`COLLECTION_NAMES`), `Settings`, `LibraryFile` |
-| `src/lib/store.svelte.ts` | `library`: in-memory copy ($state.raw), `put`/`remove`, `applyRemote`, genres/tags helpers returning an `Undo` |
+| `src/lib/store.svelte.ts` | `library`: in-memory copy ($state.raw), `put`/`remove`, `applyRemote`, `status(id)`, `setStatus`/`saveViewing`/`deleteViewing` and genres/tags helpers returning an `Undo` |
 | `src/lib/db.ts` | Dexie database `movie-app`: one table per collection + `meta` (device-only) + `posterFiles` |
 | `src/lib/merge.ts` | Record merge (`newer`), `library.json` format, `LIBRARY_SCHEMA`, `NewerLibraryError` |
 | `src/lib/syncCore.ts` | One sync, step by step (download, merge, save, upload with sha, 409 retry ×3); pure, tested |
@@ -41,17 +41,17 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | `src/lib/github.ts` | GitHub REST client; every error becomes a plain-words `GitHubError` (`transient` = retry by itself) |
 | `src/lib/posters.ts` | Pictures added on the device (`repo:posters/…`), resizing, upload/delete queue |
 | `src/lib/upgrade.ts` | Steps that bring old records up to date (safe twice, keep unknown fields, keep updatedAt) |
-| `src/lib/viewings.ts` | Worked-out values: status, rewatches, minutes watched |
+| `src/lib/viewings.ts` | Statuses: `movieStatus` (worked out, never stored) and `transition` (every change between statuses → records to save); `isWatching`/`isStopped`/`isFinished` (also read viewings from before schema 3), `activeViewing`, rewatches, minutes watched |
 | `src/lib/backup.ts`, `csv.ts` | Backup JSON, import preview, movies/viewings CSV (BOM, formula guard) |
 | `src/lib/wikidata.ts` | Movie details without a key: search (`searchMovies`), links (`parseLink`/`lookupLink`), one movie (`fetchMovie` → `parseMovie`), Wikipedia summary and poster. Statement ranks: deprecated skipped, preferred first |
 | `src/lib/adding.ts` | Details or the type-in form → records (`recordsFromDetails`, `recordsFromForm`), `findDuplicate`, people by `wd-Q…` id or name |
 | `src/lib/genres.ts` | The usual genres (fixed ids `g-…`) and `genresFromLabel()` for Wikidata's many genre labels |
-| `src/lib/constants.ts` | Countries and languages: names ↔ codes (`countryCode`, `languageCode`, old countries like SU) |
+| `src/lib/constants.ts` | Countries and languages: names ↔ codes (`countryCode`, `languageCode`, old countries like SU); `STATUSES` with labels and icons |
 | `src/lib/markdown.ts`, `placeholder.ts` | Markdown → clean HTML (spoilers); drawn-poster colour and title size |
 | `src/lib/appUpdate.ts` | Service worker registration, update checks, reload at a quiet moment |
 | `src/App.svelte` | Shell: tabs / side menu, top bar, routes, toasts, theme |
-| `src/pages/` | `Home`, `Add` (search, link, preview), `MovieForm` (type in / edit details, poster), `MoviePage`, `Library` (simple grid for now), `Settings` |
-| `src/components/` | `Modal` (native dialog), `Poster` (picture or drawn), `SyncBadge`, `ManageNames`, `Icon`, `ComingSoon` |
+| `src/pages/` | `Home` (Currently watching, counts), `Add` (search, link, preview), `MovieForm` (type in / edit details, poster), `MoviePage` (status, Your viewings), `Library` (a tab per status, simple grid for now), `Settings` |
+| `src/components/` | `Modal` (native dialog), `Poster` (picture or drawn), `StatusMenu` (as Reading Log's), `ViewingDialog` (which day, how far; edits a viewing), `AddAs` (add with a status), `SyncBadge`, `ManageNames`, `Icon`, `ComingSoon` |
 
 ## Invariants (don't regress)
 - Every change goes through `library.put()` (or helpers that call it). Never write to Dexie directly
@@ -62,6 +62,12 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 - A new kind of record or a changed meaning: bump `LIBRARY_SCHEMA` in merge.ts (note why), add a new Dexie
   version in db.ts (never edit an old one), add upgrade steps in upgrade.ts with tests.
 - Deleting asks first or offers Undo. Merges never lose fields; ties are deterministic.
+- Statuses are worked out by `movieStatus()`, never stored; change them only with `library.setStatus()`
+  (which uses `transition()`), so the watchlist and the viewing in progress stay consistent. Read a viewing's
+  state with `isWatching`/`isStopped`/`isFinished`, not its fields: viewings from before schema 3 have no
+  `outcome`. A viewing in progress (`outcome: 'watching'`) stays out of the diary and stats until it ends.
+- A change shows on screen a moment before it's saved on the device (`put` updates memory, then IndexedDB).
+  Browser checks wait for the message shown after saving before they reload.
 - The GitHub token lives only in the `meta` table, is sent only to `api.github.com`, never logged or exported.
 - Markdown and imported text go through DOMPurify before `{@html}`.
 - Movie details come from Wikidata and Wikipedia, called straight from the browser with `origin=*` and no

@@ -88,9 +88,23 @@ export interface Viewing extends BaseRecord {
   rating?: number;
   /** Markdown. */
   note?: string;
-  /** Only set when I stopped watching: how far I got. */
+  /**
+   * Unset: I finished it. 'watching': started and not finished yet (Currently watching).
+   * 'stopped': stopped part way for good (Didn't finish). Viewings saved before schema 3 only
+   * have stoppedAtMinutes when stopped (see isStopped in viewings.ts).
+   */
+  outcome?: ViewingOutcome;
+  /** How far I got, in minutes: where I'm up to while watching, or where I stopped. */
   stoppedAtMinutes?: number;
 }
+
+export type ViewingOutcome = 'watching' | 'stopped';
+
+/**
+ * A movie's status, shown everywhere and never stored: worked out from its viewings and the
+ * watchlist (movieStatus in viewings.ts), as Reading Log does from read-throughs.
+ */
+export type Status = 'want' | 'watching' | 'watched' | 'stopped' | 'none';
 
 /** A director, actor or writer. Their roles come from the movies. */
 export interface Person extends BaseRecord {

@@ -1,4 +1,22 @@
-import type { Place, Settings } from './types';
+import type { Place, Settings, Status } from './types';
+
+/** The statuses to choose from, in the order shown (each with an icon and a line saying what it means). */
+export const STATUSES: { value: Exclude<Status, 'none'>; label: string; hint: string; icon: string }[] = [
+  { value: 'want', label: 'Want to watch', hint: 'On your watchlist', icon: 'bookmark' },
+  { value: 'watching', label: 'Currently watching', hint: 'Started, not finished yet', icon: 'play' },
+  { value: 'watched', label: 'Watched', hint: 'Seen all the way through', icon: 'checkCircle' },
+  { value: 'stopped', label: 'Didn’t finish', hint: 'Stopped part way, for good', icon: 'stop' },
+];
+
+export const STATUS_LABEL = {
+  ...Object.fromEntries(STATUSES.map((s) => [s.value, s.label])),
+  none: 'No status',
+} as Record<Status, string>;
+
+export const STATUS_ICON = {
+  ...Object.fromEntries(STATUSES.map((s) => [s.value, s.icon])),
+  none: 'film',
+} as Record<Status, string>;
 
 export const PLACES: { value: Place; label: string }[] = [
   { value: 'cinema', label: 'Cinema' },

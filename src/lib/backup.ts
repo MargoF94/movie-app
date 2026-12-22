@@ -1,11 +1,11 @@
 // Backups: the whole library as one JSON file (the same format as library.json), imported back
 // by merging; and movies and viewings as CSV for spreadsheets.
-import { PLACE_LABEL } from './constants';
+import { PLACE_LABEL, STATUS_LABEL } from './constants';
 import { toCsv } from './csv';
 import { countChanges, newer, readLibraryFile, stableStringify, toLibraryFile, type LibraryInfo } from './merge';
 import type { BaseRecord, Collections, NamedRecord, Person } from './types';
 import { COLLECTION_NAMES } from './types';
-import { isStopped, minutesWatched, rewatchIds, sortViewings, watchStatus } from './viewings';
+import { isFinished, isStopped, isWatching, minutesWatched, movieStatus, rewatchIds, sortViewings } from './viewings';
 
 export function backupJson(c: Collections, now: string): string {
   return stableStringify(toLibraryFile(c, now));
@@ -59,12 +59,11 @@ export function moviesCsv(c: Collections): string {
   const viewings = live(c.viewings);
   const byMovie = new Map<string, typeof viewings>();
   for (const v of viewings) byMovie.set(v.movieId, [...(byMovie.get(v.movieId) ?? []), v]);
-  const statusLabel = { watched: 'Watched', stopped: 'Stopped', unwatched: '' };
   const rows = live(c.movies)
     .sort((a, b) => a.title.localeCompare(b.title))
     .map((m) => {
       const vs = sortViewings(byMovie.get(m.id) ?? []);
-      const finished = vs.filter((v) => !isStopped(v));
+      const finished = vs.filter(isFinished);
       const lastDated = [...vs].reverse().find((v) => v.date);
       return [
         m.title,
@@ -83,7 +82,7 @@ export function moviesCsv(c: Collections): string {
         m.originalLanguage,
         m.collectionId ? collections.get(m.collectionId) : '',
         m.collectionNumber,
-        statusLabel[watchStatus(vs)],
+        movieStatus(m, vs) === 'none' ? '' : STATUS_LABEL[movieStatus(m, vs)],
         m.watchlistAt?.slice(0, 10),
         finished.length,
         lastDated?.date,
@@ -151,13 +150,14 @@ export function viewingsCsv(c: Collections): string {
       v.format,
       v.rating,
       rewatches.has(v.id) ? 'yes' : '',
+      isWatching(v) ? 'Still watching' : isStopped(v) ? 'Didn’t finish' : 'Finished',
       v.stoppedAtMinutes,
       minutesWatched(v, m) || '',
       v.note,
     ];
   });
   return toCsv(
-    ['Date', 'Title', 'Year', 'Where', 'Service', 'Cinema', 'With', 'Format', 'Rating', 'Rewatch', 'Stopped at (min)', 'Minutes watched', 'Note'],
+    ['Date', 'Title', 'Year', 'Where', 'Service', 'Cinema', 'With', 'Format', 'Rating', 'Rewatch', 'Finished', 'Got to (min)', 'Minutes watched', 'Note'],
     rows,
   );
 }

@@ -3,19 +3,7 @@
 // test itself, so nothing real is contacted and no real token is used.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dark, phone, smallTargets, watchErrors } from './helpers';
-
-const SAMPLE = fileURLToPath(new URL('../fixtures/sample-library.json', import.meta.url));
-async function importSample(page: Page) {
-  await page.goto('./#/settings');
-  await page.locator('input[type=file]').setInputFiles(SAMPLE);
-  const dialog = page.getByRole('dialog', { name: 'Import this backup?' });
-  await expect(dialog).toContainText('8 movies');
-  await expect(dialog).toContainText('8 viewings');
-  await dialog.getByRole('button', { name: 'Import' }).click();
-  await expect(page.getByText(/Imported \d+ changes/)).toBeVisible();
-}
+import { dark, importSample, phone, SAMPLE, smallTargets, watchErrors } from './helpers';
 
 test('opens without errors, and every tab and menu item works', async ({ page }, info) => {
   const errors = watchErrors(page);
@@ -65,13 +53,14 @@ test('imports a backup, shows the library, and exports it again', async ({ page 
   await importSample(page);
   await page.goto('./');
   await expect(page.getByText('8 movies saved on this device.')).toBeVisible();
-  await expect(page.locator('.counts')).toContainText('2 on the watchlist');
+  await expect(page.locator('.counts')).toContainText('5 watched');
+  await expect(page.locator('.counts')).toContainText('2 want to watch');
   await page.screenshot({ path: info.outputPath('home.png') });
 
   await page.goto('./#/settings');
   const [backup] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()]);
   const saved = JSON.parse(readFileSync((await backup.path())!, 'utf8'));
-  expect(saved).toMatchObject({ app: 'movie-app', schema: 2 });
+  expect(saved).toMatchObject({ app: 'movie-app', schema: 3 });
   expect(saved.movies).toHaveLength(8);
   expect(backup.suggestedFilename()).toMatch(/^movie-log-\d{4}-\d{2}-\d{2}\.json$/);
 

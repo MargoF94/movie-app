@@ -5,11 +5,11 @@ import { defaultSettings } from './constants';
 import * as db from './db';
 import { emptyCollections, mergeCollections, newer } from './merge';
 import { COLLECTION_NAMES } from './types';
-import type { BaseRecord, CollectionName, Collections, Movie, NamedRecord, Settings, Viewing } from './types';
+import type { BaseRecord, CollectionName, Collections, Movie, NamedRecord, Settings, Status, Viewing } from './types';
 import type { NewRecords } from './adding';
 import { upgradeCollections, upgrades } from './upgrade';
-import { collator, newId, normalize, nowIso } from './util';
-import { sortViewings } from './viewings';
+import { collator, newId, normalize, nowIso, today } from './util';
+import { movieStatus, sortViewings, transition, type StatusDetails } from './viewings';
 
 type Listener = () => void;
 
@@ -35,6 +35,9 @@ class Library {
     }
     return map;
   });
+
+  /** Every movie's status, worked out from its viewings and the watchlist. */
+  statusById = $derived(new Map(this.movies.map((m) => [m.id, movieStatus(m, this.viewingsByMovie.get(m.id) ?? [])])));
 
   peopleById = $derived(new Map(this.data.people.filter((p) => !p.deleted).map((p) => [p.id, p])));
   genresById = $derived(new Map(this.data.genres.filter((g) => !g.deleted).map((g) => [g.id, g])));
@@ -112,11 +115,21 @@ class Library {
     return (this.data[name] as BaseRecord[]).filter((r) => want.has(r.id)) as Collections[K][number][];
   }
 
-  /** An Undo that puts these records back as they are now (with a new stamp, so it wins everywhere). */
+  /**
+   * An Undo for changing these records: puts back the ones there now as they are (with a new
+   * stamp, so that wins everywhere), and deletes the ones that are new.
+   */
   #undoFor(parts: [CollectionName, BaseRecord[]][]): Undo {
-    const before = parts.map(([name, recs]) => [name, this.#current(name, recs.map((r) => r.id))] as const);
+    const before = parts.map(([name, recs]) => {
+      const current = this.#current(name, recs.map((r) => r.id));
+      const there = new Set(current.map((r) => r.id));
+      return [name, current, recs.filter((r) => !there.has(r.id))] as const;
+    });
     return async () => {
-      for (const [name, recs] of before) await this.put(name, recs as never);
+      for (const [name, recs, created] of before) {
+        await this.put(name, recs as never);
+        await this.remove(name, created);
+      }
     };
   }
 
@@ -169,10 +182,41 @@ class Library {
     await this.put('movies', [r.movie]);
   }
 
-  /** Puts a movie on the watchlist, or takes it off. */
-  async setWatchlist(movie: Movie, on: boolean): Promise<void> {
-    const { watchlistAt: _, ...rest } = movie;
-    await this.put('movies', [on ? { ...rest, watchlistAt: nowIso() } : rest]);
+  status(movieId: string): Status {
+    return this.statusById.get(movieId) ?? 'none';
+  }
+
+  /**
+   * Changes a movie's status by adding, changing or removing its viewings and watchlist mark
+   * (see transition in viewings.ts). `details.date` defaults to today. Returns an Undo, or
+   * null when nothing changed.
+   */
+  async setStatus(movie: Movie, target: Status, details: StatusDetails = { date: today() }): Promise<Undo | null> {
+    const fresh = this.movie(movie.id) ?? movie;
+    const change = transition(fresh, this.viewingsOf(movie.id), target, details, nowIso());
+    if (!change.movie && !change.upsert.length && !change.remove.length) return null;
+    const undo = this.#undoFor([
+      ['viewings', [...change.upsert, ...change.remove]],
+      ['movies', change.movie ? [change.movie] : []],
+    ]);
+    await this.put('viewings', change.upsert);
+    await this.remove('viewings', change.remove);
+    if (change.movie) await this.put('movies', [change.movie]);
+    return undo;
+  }
+
+  /** Saves a changed viewing. Returns an Undo. */
+  async saveViewing(viewing: Viewing): Promise<Undo> {
+    const undo = this.#undoFor([['viewings', [viewing]]]);
+    await this.put('viewings', [viewing]);
+    return undo;
+  }
+
+  /** Deletes one viewing (it stays as a deletion marker). Returns an Undo. */
+  async deleteViewing(viewing: Viewing): Promise<Undo> {
+    const undo = this.#undoFor([['viewings', [viewing]]]);
+    await this.remove('viewings', [viewing]);
+    return undo;
   }
 
   /** Deletes a movie and its viewings (they stay as deletion markers, so this reaches other devices). */

@@ -93,10 +93,17 @@ test('finds a movie by title, adds it, and knows it’s in the library', async (
   await checkControls(page);
   await page.screenshot({ path: info.outputPath('add-preview.png') });
 
-  await preview.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByText('Added “Orbit Station”.')).toBeVisible();
-  await expect(preview).toContainText('In your library');
-  await expect(preview.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0);
+  // Added as watched: it asks which day first.
+  await preview.getByRole('group', { name: 'Add as' }).getByRole('button', { name: 'Watched' }).click();
+  const when = page.getByRole('dialog', { name: 'When did you watch it?' });
+  await expect(when.getByRole('radio', { name: 'Today' })).toBeChecked();
+  await smallTargets(page);
+  await page.screenshot({ path: info.outputPath('add-when.png') });
+  await when.getByRole('radio', { name: 'Yesterday' }).check();
+  await when.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Added “Orbit Station” as watched yesterday.')).toBeVisible();
+  await expect(preview).toContainText('In your library: watched');
+  await expect(preview.getByRole('group', { name: 'Add as' })).toHaveCount(0);
 
   // Back to the results: the movie is marked, and searching again knows it too.
   await preview.getByRole('button', { name: 'Back to results' }).click();
@@ -112,6 +119,8 @@ test('finds a movie by title, adds it, and knows it’s in the library', async (
   await expect(main.getByRole('link', { name: /IMDb/ })).toHaveAttribute('href', 'https://www.imdb.com/title/tt9000001/');
   await expect(main.getByRole('link', { name: /Letterboxd/ })).toHaveAttribute('href', 'https://letterboxd.com/film/orbit-station/');
   await expect(main).toContainText('CC BY-SA 4.0');
+  await expect(main.getByRole('button', { name: 'Status: Watched' })).toBeVisible();
+  await expect(main.getByRole('region', { name: 'Your viewings' }).getByRole('listitem')).toHaveCount(1);
   await expect.poll(() => posterShown(page)).toBe(true);
   await checkControls(page);
   await page.screenshot({ path: info.outputPath('movie.png'), fullPage: true });
@@ -138,17 +147,20 @@ test('a pasted link opens that movie at once, to put on the watchlist', async ({
   const preview = page.getByRole('region', { name: 'Orbit Station' });
   await expect(preview).toContainText('Directed by Mira Kalnins');
   await expect(preview.getByRole('button', { name: 'Back to results' })).toHaveCount(0);
-  await preview.getByRole('button', { name: 'Add to watchlist' }).click();
+  await preview.getByRole('button', { name: 'Want to watch' }).click();
   await expect(page.getByText('Added “Orbit Station” to your watchlist.')).toBeVisible();
+  await expect(preview).toContainText('In your library: want to watch');
 
+  // The watchlist's address from before statuses still works.
   await page.goto('./#/library?show=watchlist');
-  await expect(page.getByRole('link', { name: 'Watchlist' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: 'Want to watch, 1' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('link', { name: /Orbit Station/ })).toBeVisible();
   await page.getByRole('link', { name: /Orbit Station/ }).click();
-  await expect(page.locator('main')).toContainText('On your watchlist');
-  await page.getByRole('button', { name: 'Take off watchlist' }).click();
+  await page.getByRole('button', { name: 'Status: Want to watch' }).click();
+  await page.getByRole('menuitem', { name: 'Take off watchlist' }).click();
   await expect(page.getByText('Taken off your watchlist.')).toBeVisible();
-  await page.goto('./#/library?show=watchlist');
+  await expect(page.getByRole('button', { name: 'Status: Set status' })).toBeVisible();
+  await page.goto('./#/library?show=want');
   await expect(page.getByText('Nothing on your watchlist yet.')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -172,8 +184,9 @@ test('types a movie in with a picture, edits it, and deletes it with Undo', asyn
   await expect(page.getByRole('heading', { level: 1, name: 'Type a movie in' })).toBeVisible();
   await checkControls(page);
 
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  // The browser's own check stops an empty title first.
+  // An empty title is caught first.
+  await page.getByRole('button', { name: 'Want to watch' }).click();
+  await expect(page.getByText('Give the movie a title.')).toBeVisible();
   await expect(page.getByLabel('Title', { exact: true })).toBeFocused();
 
   await page.getByLabel('Title', { exact: true }).fill('Kitchen Light');
@@ -209,9 +222,15 @@ test('types a movie in with a picture, edits it, and deletes it with Undo', asyn
   await checkControls(page);
   await page.screenshot({ path: info.outputPath('type-in.png'), fullPage: true });
 
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('group', { name: 'Add as' }).getByRole('button', { name: 'Watched' }).click();
+  const when = page.getByRole('dialog', { name: 'When did you watch it?' });
+  await when.getByRole('radio', { name: 'I don’t remember' }).check();
+  await when.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Kitchen Light' })).toBeVisible();
+  await expect(page.getByText('Added “Kitchen Light” as watched.')).toBeVisible();
   const main = page.locator('main');
+  await expect(main.getByRole('button', { name: 'Status: Watched' })).toBeVisible();
+  await expect(main.getByRole('region', { name: 'Your viewings' })).toContainText('Day not known');
   await expect(main).toContainText('台所の灯り');
   await expect(main).toContainText('2011 · 1 h 35 min · Japan');
   await expect(main).toContainText('Directed by Haru Sato, Ada Holm');
@@ -228,7 +247,7 @@ test('types a movie in with a picture, edits it, and deletes it with Undo', asyn
     asked = d.message();
     void d.dismiss();
   });
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Want to watch' }).click();
   await expect.poll(() => asked).toContain('“Kitchen Light” (2011) is already in your library');
   await page.getByRole('button', { name: 'Cancel' }).click();
 
@@ -242,7 +261,7 @@ test('types a movie in with a picture, edits it, and deletes it with Undo', asyn
   await expect(main).toContainText('2012 · 1 h 35 min · Japan');
 
   page.once('dialog', (d) => void d.accept());
-  await page.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
   await expect(page.getByText('No movies yet.')).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();

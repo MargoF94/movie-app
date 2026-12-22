@@ -9,8 +9,10 @@ import { COLLECTION_NAMES, type BaseRecord, type Collections, type LibraryFile }
  *   1: movies, viewings, people, collections, genres, tags, lists, goals, settings.
  *   2: details from Wikidata: movies get wikidataId, wikipediaUrl, overviewSource and altTitles;
  *      people and collections get wikidataId.
+ *   3: statuses: a viewing can be in progress (outcome 'watching', Currently watching) or stopped
+ *      without knowing where (outcome 'stopped'). An older app would count both as finished.
  */
-export const LIBRARY_SCHEMA = 2;
+export const LIBRARY_SCHEMA = 3;
 
 export const NEWER_LIBRARY = 'This library was saved by a newer version of the app.';
 

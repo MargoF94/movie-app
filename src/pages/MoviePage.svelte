@@ -1,12 +1,16 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import Poster from '../components/Poster.svelte';
+  import StatusMenu from '../components/StatusMenu.svelte';
+  import ViewingDialog from '../components/ViewingDialog.svelte';
   import { countryName, languageName } from '../lib/constants';
   import { renderMarkdown } from '../lib/markdown';
   import { router } from '../lib/router.svelte';
   import { library } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import { formatMinutes } from '../lib/util';
+  import type { Viewing, ViewingOutcome } from '../lib/types';
+  import { formatDate, formatMinutes } from '../lib/util';
+  import { isFinished, isStopped, isWatching, rewatchIds, sortViewings } from '../lib/viewings';
 
   // A movie's page, simple for now: what was added, with its details to check and edit. Logging
   // viewings, ratings and reviews come with the next step.
@@ -45,11 +49,34 @@
     return out;
   });
 
-  async function toggleWatchlist() {
-    if (!movie) return;
-    const on = !movie.watchlistAt;
-    await library.setWatchlist(movie, on);
-    toasts.show(on ? 'Added to your watchlist.' : 'Taken off your watchlist.');
+  // ---- viewings: newest first, each to edit or delete ----
+  const viewings = $derived(sortViewings(library.viewingsOf(id)).reverse());
+  const rewatches = $derived(rewatchIds(library.viewingsOf(id)));
+  let editingViewing = $state<Viewing | null>(null);
+
+  const what = (v: Viewing) => (isWatching(v) ? 'Currently watching' : isStopped(v) ? 'Didn’t finish' : 'Watched');
+  function when(v: Viewing): string {
+    const day = v.date ? (isWatching(v) ? `Since ${formatDate(v.date)}` : formatDate(v.date)) : 'Day not known';
+    const got = v.stoppedAtMinutes;
+    if (got === undefined || isFinished(v)) return day;
+    return `${day}, ${isWatching(v) ? 'up to' : 'stopped at'} ${got} min`;
+  }
+
+  async function saveViewing(v: Viewing, f: { outcome?: ViewingOutcome; date?: string; minutes?: number }) {
+    const { outcome: _o, stoppedAtMinutes: _m, date: _d, ...rest } = v;
+    const next: Viewing = {
+      ...rest,
+      ...(f.date ? { date: f.date } : {}),
+      ...(f.outcome ? { outcome: f.outcome } : {}),
+      ...(f.outcome && f.minutes !== undefined ? { stoppedAtMinutes: f.minutes } : {}),
+    };
+    const undo = await library.saveViewing(next);
+    toasts.show('Viewing saved.', 'info', undefined, { label: 'Undo', run: () => void undo() });
+  }
+
+  async function deleteViewing(v: Viewing) {
+    const undo = await library.deleteViewing(v);
+    toasts.show('Viewing deleted.', 'info', undefined, { label: 'Undo', run: () => void undo() });
   }
 
   async function remove() {
@@ -80,19 +107,41 @@
         {#if genres.length}
           <p class="flat chips">{#each genres as g (g!.id)}<span class="chip">{g!.name}</span>{/each}</p>
         {/if}
-        {#if movie.watchlistAt}<p class="flat small status"><Icon name="check" size={16} /> On your watchlist</p>{/if}
       </div>
     </header>
 
     <div class="row">
-      <button type="button" class="btn" onclick={toggleWatchlist}>
-        {movie.watchlistAt ? 'Take off watchlist' : 'Add to watchlist'}
-      </button>
+      <StatusMenu {movie} />
       <a class="btn" href="#/movie/{movie.id}/edit"><Icon name="edit" size={18} /> Edit details</a>
       <button type="button" class="btn ghost danger" onclick={remove}><Icon name="trash" size={18} /> Delete</button>
     </div>
 
-    <p class="card small muted soon">Logging when you watched it, ratings and reviews come in the next update.</p>
+    {#if viewings.length}
+      <section class="stack tight" aria-labelledby="viewings-h">
+        <h2 id="viewings-h">Your viewings</h2>
+        <ul class="viewings">
+          {#each viewings as v (v.id)}
+            <li>
+              <span class="vicon" class:ok={isFinished(v)}>
+                <Icon name={isWatching(v) ? 'play' : isStopped(v) ? 'stop' : 'checkCircle'} size={20} />
+              </span>
+              <span class="what">
+                <span>{what(v)}{rewatches.has(v.id) ? ' (rewatch)' : ''}</span>
+                <span class="small muted">{when(v)}</span>
+              </span>
+              <button type="button" class="btn ghost icon" aria-label="Edit viewing: {what(v)}, {when(v)}" onclick={() => (editingViewing = v)}>
+                <Icon name="edit" size={18} />
+              </button>
+              <button type="button" class="btn ghost icon" aria-label="Delete viewing: {what(v)}, {when(v)}" onclick={() => deleteViewing(v)}>
+                <Icon name="trash" size={18} />
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
+    <p class="card small muted soon">Ratings, reviews, and where and with whom you watched come in the next update.</p>
 
     {#if movie.overview}
       <section class="stack tight" aria-labelledby="about-h">
@@ -152,6 +201,20 @@
       </section>
     {/if}
   </article>
+
+  <ViewingDialog
+    open={editingViewing !== null}
+    mode="edit"
+    viewing={editingViewing ?? undefined}
+    runtime={movie.runtimeMinutes}
+    movieTitle={movie.title}
+    onclose={() => (editingViewing = null)}
+    onsave={(f) => {
+      const v = editingViewing;
+      editingViewing = null;
+      if (v) void saveViewing(v, f);
+    }}
+  />
 {/if}
 
 <style>
@@ -184,13 +247,6 @@
     font-size: 1.05rem;
   }
 
-  .status {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3em;
-    color: var(--ok);
-    font-weight: 600;
-  }
 
   .flat {
     margin: 0;
@@ -198,6 +254,39 @@
 
   .soon {
     margin: 0;
+  }
+
+  .viewings {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border);
+  }
+
+  .viewings li {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.3rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .vicon {
+    color: var(--text-2);
+    display: flex;
+  }
+
+  .vicon.ok {
+    color: var(--ok);
+  }
+
+  .what {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
   }
 
   .tight {
