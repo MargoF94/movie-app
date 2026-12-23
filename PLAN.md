@@ -6,7 +6,7 @@ private GitHub repository. No server, no account, no ads. Interface in English; 
 script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026) at
-https://margof94.github.io/movie-app/. Next: the rest of phase 3 (Logging), to plan with the owner first.
+https://margof94.github.io/movie-app/. Next: the rest of phase 3 (Logging), planned below, waiting for the owner's go-ahead.
 
 ---
 
@@ -137,7 +137,8 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
      30 browser checks (12 new: search and add, link to watchlist, busy/offline messages, typing in with a
      picture, edit, delete with Undo; nothing sticks out of its card).
    - Not checked from the build machine: real searches (Wikimedia limits shared cloud addresses) and the
-     small posters in search results; checked with made-up answers shaped like the real ones, and on a real phone.
+     small posters in search results; checked with made-up answers shaped like the real ones. The owner
+     confirmed on their iPhone that searching works (Dec 23, 2026).
    **Statuses** (Dec 22, 2026, asked for by the owner): Want to watch, Currently watching, Watched, Didn't
    finish, from a menu on the movie page and when adding ("Add as"); "When did you watch it?" asks the day;
    "Your viewings" on the movie page (edit, delete with Undo, rewatches marked); Library tabs per status with
@@ -145,10 +146,10 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
    status counts on Home. Tests: 120 unit tests (status rules, every change between statuses, Undo); 39 browser
    checks (new: status menu by keyboard and touch, finishing on another day, a rewatch, Didn't finish with
    minutes, editing and deleting a viewing, tabs that fit across a phone).
-3. **Logging:** log a viewing (one tap: today, usual place; details to adjust), ratings, reviews with spoilers,
-   watchlist, the movie page (poster colour washed behind it, viewings with edit/delete + Undo, cast and crew,
-   collection with previous/next, lists, links), the Library (posters or list, Watched/Watchlist/All, filters,
-   sorting, select several to edit together).
+3. **Logging:** statuses, the watchlist and viewings with edit/delete + Undo are done (above). The rest, in
+   three steps, each published on its own (details below): (1) logging a viewing in one tap with details,
+   ratings, reviews; (2) the Library: list view, filters, sorting, editing several movies together; (3) the
+   movie page's look: poster colour behind it, previous/next in a series.
 4. **Organising:** lists (drag or up/down, notes, ranking), tags, people pages, collections, Browse, Diary
    (month calendar with posters, list by month).
 5. **Stats, goals, Home:** stats for any period with a table view under every chart, yearly goal and pace,
@@ -197,6 +198,32 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
 - Unit tests for link parsing, Wikidata answers → records (made-up answers shaped like the real ones checked
   above), runtime units, release date by country, duplicates and placeholders; browser checks for searching
   (answered by the test), adding, typing in and posters.
+
+### Phase 3: Logging, the rest (plan, Dec 23, 2026; to approve)
+
+**Step 1: logging a viewing, ratings, reviews**
+- **Log a viewing** on the movie page: one tap logs it for today at your usual place (Settings), then a message
+  with **Add details** and Undo. Watched and "Watched it again…" in the status menu open the same sheet.
+- **The viewing sheet** (today's "When did you watch it?" grows): the day, then all optional: where (cinema,
+  streaming, TV, disc, download, other) with the service (Netflix…) or the cinema's name, suggested from ones
+  typed before; who with; format (IMAX, 3D, dubbed, subtitled… as chips); the rating that day; a note.
+- **Ratings** in half stars, 0.5 to 5, as Reading Log's `StarRating` (tap a star's left or right half; tap the
+  same again to clear; arrow keys). The movie's rating is my opinion now; a viewing keeps the one from that
+  day. Rating a new viewing also sets the movie's rating; changing the movie's rating leaves old viewings alone.
+- **Review** in Markdown with Write / Preview, `||spoilers||` hidden until tapped, and "Has spoilers" to hide
+  the whole review behind a tap. **Favourite** (a heart) and private **notes**.
+- **Your viewings** shows where, who with, format, rating and note.
+
+**Step 2: the Library**
+- Posters or a list (small poster, title, year, director, my rating, last watched), remembered on each device.
+- Filters, kept in the address so Back returns to them: year watched, decade, genre, tag, country, language,
+  my rating, place, service. Sorting: date watched, date added, title, year, my rating, running time.
+- **Select** several movies to change their tags, genres or series together, as Reading Log's bulk edit (lists
+  join in phase 4). Tags can be added to a movie in Edit details.
+
+**Step 3: the movie page's look**
+- The poster's colour washed behind the top of the page (drawn posters use their own colour).
+- Previous and next in a series, when they're in the library. Cast and crew link to people pages in phase 4.
 
 ## 6. Not possible / changed
 
