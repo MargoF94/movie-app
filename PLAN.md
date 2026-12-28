@@ -241,8 +241,8 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
   - Up to 50 films per role, the best-known first (Wikidata's search ranking); a note says when there are more.
   - Fetched once per person while the app is open; offline, what was fetched still shows, otherwise it says
     it's offline. A refusal shows "Try again". The photo and bio are best effort, never saved in the library.
-  - Not checked against the real Wikidata from the build machine (Wikimedia refuses it): the searches use the
-    same `haswbstatement` search as Add, which works on the phone.
+  - Couldn't be checked against the real Wikidata from the build machine (Wikimedia refuses it). Confirmed on
+    the owner's iPhone on Dec 28, 2026: "Their other movies" appears for someone added through search.
 
 **Step 2: the Library**
 - Posters or a list (small poster, title, year, director, my rating, last watched), remembered on each device.
