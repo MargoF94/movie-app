@@ -4,8 +4,20 @@
   import { library } from '../lib/store.svelte';
   import type { Place, Viewing, ViewingOutcome } from '../lib/types';
   import { formatDate, today, toDateString } from '../lib/util';
-  import { detailsOf, FORMATS, joinFormat, splitFormat, suggestions, type ViewingDetails, type ViewingEdit } from '../lib/viewings';
+  import {
+    companions,
+    detailsOf,
+    FORMATS,
+    joinFormat,
+    splitFormat,
+    STREAMING_SERVICES,
+    suggestions,
+    type ViewingDetails,
+    type ViewingEdit,
+  } from '../lib/viewings';
+  import ChoiceField from './ChoiceField.svelte';
   import Modal from './Modal.svelte';
+  import PeopleField from './PeopleField.svelte';
   import StarRating from './StarRating.svelte';
 
   // The viewing sheet: when a movie was watched (or stopped), and optionally where, who with,
@@ -104,10 +116,18 @@
     { value: 'stopped', label: 'Didn’t finish' },
   ];
 
-  // Earlier answers, offered as you type.
-  const services = $derived(open ? suggestions(library.viewings, 'service') : []);
-  const venues = $derived(open ? suggestions(library.viewings, 'venue') : []);
-  const people = $derived(open ? suggestions(library.viewings, 'with') : []);
+  // Earlier answers, offered in the dropdowns: services and channels apart, people one by one.
+  const services = $derived(open ? suggestions(library.viewings, 'service', 'streaming') : []);
+  const channels = $derived(open ? suggestions(library.viewings, 'service', 'tv') : []);
+  const venues = $derived(open ? suggestions(library.viewings, 'venue', 'cinema') : []);
+  const people = $derived(open ? companions(library.viewings) : []);
+
+  function choosePlace(p: Place) {
+    const next = place === p ? undefined : p;
+    // A streaming service isn't a TV channel: changing between them starts that field afresh.
+    if ((place === 'streaming' && next === 'tv') || (place === 'tv' && next === 'streaming')) service = '';
+    place = next;
+  }
 
   function toggleFormat(f: string) {
     formats = formats.includes(f) ? formats.filter((x) => x !== f) : [...formats, f];
@@ -216,7 +236,7 @@
       <span class="label" id="{uid}-where">Where</span>
       <div class="choices" role="group" aria-labelledby="{uid}-where">
         {#each PLACES as p (p.value)}
-          <button type="button" class="choice" aria-pressed={place === p.value} onclick={() => (place = place === p.value ? undefined : p.value)}>
+          <button type="button" class="choice" aria-pressed={place === p.value} onclick={() => choosePlace(p.value)}>
             {p.label}
           </button>
         {/each}
@@ -224,21 +244,22 @@
     </div>
 
     {#if place === 'cinema'}
-      <label class="field">
-        <span>Cinema</span>
-        <input bind:value={venue} list="{uid}-venues" autocomplete="off" maxlength="120" />
-      </label>
-    {:else if place === 'streaming' || place === 'tv'}
-      <label class="field">
-        <span>{place === 'tv' ? 'Channel' : 'Service'}</span>
-        <input bind:value={service} list="{uid}-services" autocomplete="off" maxlength="80" placeholder={place === 'tv' ? '' : 'Such as Netflix'} />
-      </label>
+      <ChoiceField label="Cinema" bind:value={venue} used={venues} otherLabel="Another cinema…" />
+    {:else if place === 'streaming'}
+      <ChoiceField
+        label="Service"
+        bind:value={service}
+        used={services}
+        common={STREAMING_SERVICES}
+        commonLabel="Streaming services"
+        otherLabel="Another service…"
+        maxlength={80}
+      />
+    {:else if place === 'tv'}
+      <ChoiceField label="Channel" bind:value={service} used={channels} otherLabel="Another channel…" maxlength={80} />
     {/if}
 
-    <label class="field">
-      <span>Who with</span>
-      <input bind:value={withWhom} list="{uid}-people" autocomplete="off" maxlength="200" />
-    </label>
+    <PeopleField label="Who with" bind:value={withWhom} known={people} />
 
     <div class="field">
       <span class="label" id="{uid}-format">Format</span>
@@ -258,10 +279,6 @@
       <textarea id="{uid}-note" bind:value={note} rows="4" maxlength="20000" aria-describedby="{uid}-note-hint"></textarea>
       <span class="small muted" id="{uid}-note-hint">Put a spoiler between two bars on each side, ||like this||, to hide it until tapped.</span>
     </div>
-
-    <datalist id="{uid}-services">{#each services as s (s)}<option value={s}></option>{/each}</datalist>
-    <datalist id="{uid}-venues">{#each venues as s (s)}<option value={s}></option>{/each}</datalist>
-    <datalist id="{uid}-people">{#each people as s (s)}<option value={s}></option>{/each}</datalist>
 
     {#if error}<p class="flat error" role="alert">{error}</p>{/if}
   </form>

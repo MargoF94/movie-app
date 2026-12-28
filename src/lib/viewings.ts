@@ -1,7 +1,7 @@
 // What's worked out from viewings rather than stored: a movie's status, which viewings are
 // rewatches, and how many minutes were watched. Changing a status (transition) works out which
 // viewings to add, change or remove, as Reading Log does with its read-throughs.
-import type { Movie, Status, Viewing, ViewingOutcome } from './types';
+import type { Movie, Place, Status, Viewing, ViewingOutcome } from './types';
 import { newId } from './util';
 
 /** Started and not finished yet. */
@@ -211,16 +211,63 @@ function tidy(v: Viewing): Viewing {
 
 // ---- helping to fill in the viewing sheet ---------------------------------------
 
-/** Earlier answers for a field (services, cinemas, who with), the most recently used first. */
-export function suggestions(viewings: Viewing[], key: 'service' | 'venue' | 'with'): string[] {
+/** Same name, whatever the capitals and spaces around it. */
+export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Newest change first: the order in which earlier answers are offered. */
+const recentFirst = (viewings: Viewing[]) =>
+  viewings.filter((v) => !v.deleted).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+/** Once each, keeping the first spelling met. */
+function uniqueNames(names: string[]): string[] {
   const seen = new Map<string, string>();
-  const recent = viewings.filter((v) => !v.deleted).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  for (const v of recent) {
-    const value = v[key]?.trim();
-    if (value && !seen.has(value.toLowerCase())) seen.set(value.toLowerCase(), value);
+  for (const n of names) {
+    const name = n.trim();
+    if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
   }
   return [...seen.values()];
 }
+
+/**
+ * Earlier answers for a field, the most recently used first. With `place`, only from viewings
+ * there: streaming services and TV channels share the `service` field but are offered apart.
+ */
+export function suggestions(viewings: Viewing[], key: 'service' | 'venue' | 'with', place?: Place): string[] {
+  return uniqueNames(
+    recentFirst(viewings)
+      .filter((v) => !place || v.place === place)
+      .map((v) => v[key] ?? ''),
+  );
+}
+
+/** "Sam, Lou" → ["Sam", "Lou"]. */
+export function splitPeople(text: string | undefined): string[] {
+  return uniqueNames((text ?? '').split(','));
+}
+
+export function joinPeople(names: string[]): string | undefined {
+  const list = uniqueNames(names);
+  return list.length ? list.join(', ') : undefined;
+}
+
+/** Everyone watched with before, one by one, the most recently seen first. */
+export function companions(viewings: Viewing[]): string[] {
+  return uniqueNames(recentFirst(viewings).flatMap((v) => splitPeople(v.with)));
+}
+
+/** Offered for streaming besides the ones used before. */
+export const STREAMING_SERVICES = [
+  'Netflix',
+  'Prime Video',
+  'Disney+',
+  'Apple TV+',
+  'Max',
+  'Paramount+',
+  'MUBI',
+  'Criterion Channel',
+  'Crunchyroll',
+  'YouTube',
+];
 
 /** The formats offered as buttons; others are kept as typed. Stored together: "IMAX, Subtitled". */
 export const FORMATS = ['IMAX', '3D', 'Dubbed', 'Subtitled'];

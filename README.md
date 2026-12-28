@@ -21,6 +21,7 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    and the Library has a tab for each status.
 6. **Logging:** **Log a viewing** on a movie's page logs it for today at your usual place (Settings), in one tap;
    **Add details** in the message that follows adds where, who with, the format, your rating that day and a note.
+   Services, cinemas and the people you watch with are offered in dropdowns once you've used them.
 7. **Rating and reviews:** half stars from ½ to 5 (tap a star's left or right half; tap again to clear). The
    movie's rating is what you think now; each viewing keeps the rating from that day. Reviews and notes take
    Markdown, with `||spoilers||` hidden until tapped, and a review can be hidden whole. The heart marks a favourite.

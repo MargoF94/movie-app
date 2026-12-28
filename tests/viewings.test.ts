@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Movie, Viewing } from '../src/lib/types';
 import {
   activeViewing,
+  companions,
+  joinPeople,
+  splitPeople,
   detailsOf,
   editViewing,
   minutesWatched,
@@ -265,6 +268,26 @@ describe('filling in the viewing sheet', () => {
     ];
     expect(suggestions(vs, 'service')).toEqual(['MUBI', 'netflix']);
     expect(suggestions(vs, 'with')).toEqual([]);
+  });
+
+  it('keeps streaming services and TV channels apart', () => {
+    const vs = [
+      viewing('a', 'm', { place: 'streaming', service: 'Netflix' }),
+      viewing('b', 'm', { place: 'tv', service: 'BBC Four' }),
+    ];
+    expect(suggestions(vs, 'service', 'streaming')).toEqual(['Netflix']);
+    expect(suggestions(vs, 'service', 'tv')).toEqual(['BBC Four']);
+  });
+
+  it('offers people one by one, the most recently seen first', () => {
+    const vs = [
+      viewing('a', 'm', { with: 'Sam, Lou', updatedAt: '2026-01-01T00:00:00.000Z' }),
+      viewing('b', 'm', { with: 'anna,  sam ', updatedAt: '2026-02-01T00:00:00.000Z' }),
+    ];
+    expect(companions(vs)).toEqual(['anna', 'sam', 'Lou']);
+    expect(splitPeople(' Sam ,, Lou,sam')).toEqual(['Sam', 'Lou']);
+    expect(joinPeople(['Sam', ' ', 'Lou'])).toBe('Sam, Lou');
+    expect(joinPeople([])).toBeUndefined();
   });
 
   it('splits a format into buttons and other text, and joins it back', () => {

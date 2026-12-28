@@ -222,6 +222,10 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
     Rating an older viewing, or editing a viewing for something else, leaves the movie's rating alone.
   - Format stays one text field, as in the data model: the buttons and "Other format" are joined ("IMAX, Subtitled").
   - Suggestions for service, cinema and who with come from earlier viewings, the most recently used first.
+  - Dropdowns (asked for Dec 28, 2026): Service, Channel and Cinema are one choice each from the ones used before
+    (streaming services and TV channels kept apart; well-known streaming services listed after them), with
+    "Another …" to type a new one. Who with: pick people one by one (shown as names with a remove button), or
+    "Someone new…". A name typed but not added yet is saved too. Stored as before: text, names joined by ", ".
   - The favourite heart sits beside the stars; Edit details and Delete movie moved to the bottom of the page.
   - Asked for at the same time (Dec 28): people's names become links to a page with their movies. Built as its
     own step next, see "People pages" below.

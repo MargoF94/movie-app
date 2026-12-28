@@ -39,14 +39,28 @@ test('logs a viewing in one tap, then adds its details', async ({ page }, info) 
   await expect(sheet.getByRole('button', { name: 'Streaming' })).toHaveAttribute('aria-pressed', 'true');
   await sheet.getByRole('button', { name: 'Cinema' }).click();
   await expect(sheet.getByRole('button', { name: 'Streaming' })).toHaveAttribute('aria-pressed', 'false');
-  const cinema = sheet.getByLabel('Cinema', { exact: true });
-  const listId = await cinema.getAttribute('list');
-  expect(await page.locator(`datalist[id="${listId}"] option`).evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value))).toEqual(
-    expect.arrayContaining(['Rio Cinema', 'Odeon Riverside']),
-  );
-  await cinema.fill('Rio Cinema');
-  await sheet.getByLabel('Who with').fill('Sam');
+  // Cinemas used before are in a dropdown.
+  const cinema = sheet.getByRole('combobox', { name: 'Cinema' });
+  expect((await cinema.locator('optgroup[label="Used before"] option').allTextContents()).sort()).toEqual(['Odeon Riverside', 'Rio Cinema']);
+  await cinema.selectOption('Rio Cinema');
+  // Who with: people watched with before, one by one, and someone new.
+  const who = sheet.getByRole('group', { name: 'Who with' });
+  const pick = who.getByRole('combobox', { name: 'Choose who' });
+  expect((await pick.locator('optgroup option').allTextContents()).sort()).toEqual(['Lou', 'Sam']);
+  await pick.selectOption('Sam');
+  await expect(who.getByRole('listitem')).toHaveText(['Sam']);
+  await who.getByRole('combobox', { name: 'Add someone else' }).selectOption({ label: 'Someone new…' });
+  await who.getByRole('textbox', { name: 'Name of someone else' }).fill('Ivan');
+  await who.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(who.getByRole('listitem')).toHaveText(['Sam', 'Ivan']);
+  await expect(who.getByRole('combobox', { name: 'Add someone else' })).toBeFocused();
+  await who.getByRole('button', { name: 'Remove Ivan' }).click();
+  await expect(who.getByRole('listitem')).toHaveText(['Sam']);
+  // A name typed but not added is kept too, and leaving its box moves nothing.
+  await who.getByRole('combobox', { name: 'Add someone else' }).selectOption({ label: 'Someone new…' });
+  await who.getByRole('textbox', { name: 'Name of someone else' }).fill('Noor');
   await sheet.getByRole('button', { name: 'IMAX' }).click();
+  await expect(who.getByRole('textbox', { name: 'Name of someone else' })).toHaveValue('Noor');
   await expect(sheet.getByRole('button', { name: 'IMAX' })).toHaveAttribute('aria-pressed', 'true');
   // The stars work by keyboard: each arrow press is half a star.
   const dayRating = sheet.getByRole('slider', { name: 'Your rating that day' });
@@ -60,7 +74,7 @@ test('logs a viewing in one tap, then adds its details', async ({ page }, info) 
   await expect(toast(page, 'Viewing saved.')).toBeVisible();
 
   const item = viewings.getByRole('listitem').first();
-  await expect(item).toContainText('Cinema: Rio Cinema · with Sam · IMAX');
+  await expect(item).toContainText('Cinema: Rio Cinema · with Sam, Noor · IMAX');
   await expect(item).toContainText('4 stars out of 5');
   // The spoiler in the note stays hidden until tapped.
   const spoiler = item.locator('.spoiler');
@@ -74,14 +88,14 @@ test('logs a viewing in one tap, then adds its details', async ({ page }, info) 
 
   // Editing it again shows what was saved.
   await viewings.getByRole('button', { name: /^Edit viewing/ }).click();
-  await expect(sheet.getByLabel('Cinema', { exact: true })).toHaveValue('Rio Cinema');
-  await expect(sheet.getByLabel('Who with')).toHaveValue('Sam');
+  await expect(sheet.getByRole('combobox', { name: 'Cinema' })).toHaveValue('Rio Cinema');
+  await expect(sheet.getByRole('group', { name: 'Who with' }).getByRole('listitem')).toHaveText(['Sam', 'Noor']);
   await expect(sheet.getByRole('slider', { name: 'Your rating that day' })).toHaveAttribute('aria-valuetext', '4 stars');
   await sheet.getByRole('button', { name: 'Cancel' }).click();
 
   // Kept after reopening the app.
   await page.reload();
-  await expect(viewings.getByRole('listitem').first()).toContainText('Cinema: Rio Cinema · with Sam · IMAX');
+  await expect(viewings.getByRole('listitem').first()).toContainText('Cinema: Rio Cinema · with Sam, Noor · IMAX');
 
   // Another one-tap log is a rewatch; Undo takes it away again.
   await main.getByRole('button', { name: 'Log a viewing' }).click();
@@ -109,7 +123,11 @@ test('a movie being watched is finished in one tap, keeping its details', async 
   // No rating while still watching.
   await expect(sheet.getByRole('slider', { name: 'Your rating that day' })).toHaveCount(0);
   await sheet.getByRole('button', { name: 'TV' }).click();
-  await sheet.getByLabel('Who with').fill('Ivan');
+  const who = sheet.getByRole('group', { name: 'Who with' });
+  await who.getByRole('combobox', { name: 'Choose who' }).selectOption({ label: 'Someone new…' });
+  await who.getByRole('textbox', { name: 'Name', exact: true }).fill('Ivan');
+  await who.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
+  await expect(who.getByRole('listitem')).toHaveText(['Ivan']);
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(toast(page, 'Viewing saved.')).toBeVisible();
 
@@ -118,6 +136,49 @@ test('a movie being watched is finished in one tap, keeping its details', async 
   await expect(main.getByRole('button', { name: 'Status: Watched' })).toBeVisible();
   await expect(viewings.getByRole('listitem')).toHaveCount(1);
   await expect(viewings.getByRole('listitem').first()).toContainText('TV · with Ivan');
+  expect(errors).toEqual([]);
+});
+
+test('offers services used before, well-known ones, and any other', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await importSample(page);
+  await openMovie(page, 'Night Market Detectives');
+  const main = page.getByRole('main');
+  const viewings = main.getByRole('region', { name: 'Your viewings' });
+  await main.getByRole('button', { name: 'Log a viewing' }).click();
+  await toast(page, 'Logged for today.').getByRole('button', { name: 'Add details' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Edit viewing' });
+
+  // Streaming, the usual place: the services used before first, then well-known ones.
+  const service = sheet.getByRole('combobox', { name: 'Service' });
+  await expect(service).toHaveValue('');
+  expect((await service.locator('optgroup[label="Used before"] option').allTextContents()).sort()).toEqual(['MUBI', 'Netflix', 'Prime Video']);
+  const others = await service.locator('optgroup[label="Streaming services"] option').allTextContents();
+  expect(others).toContain('Disney+');
+  expect(others).not.toContain('Netflix');
+  await service.selectOption('MUBI');
+  expect(await smallTargets(page)).toEqual([]);
+  await page.screenshot({ path: info.outputPath('service-dropdown.png') });
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(viewings.getByRole('listitem').first()).toContainText('Streaming: MUBI');
+
+  // Another one, typed in: offered next time.
+  await viewings.getByRole('button', { name: /^Edit viewing/ }).click();
+  await expect(service).toHaveValue('MUBI');
+  await service.selectOption({ label: 'Another service…' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Kinopoisk');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(viewings.getByRole('listitem').first()).toContainText('Streaming: Kinopoisk');
+  await viewings.getByRole('button', { name: /^Edit viewing/ }).click();
+  await expect(service).toHaveValue('Kinopoisk');
+  expect(await service.locator('optgroup[label="Used before"] option').allTextContents()).toContain('Kinopoisk');
+
+  // TV: no channel used before yet, so it's typed straight away; the service isn't kept.
+  await sheet.getByRole('button', { name: 'TV' }).click();
+  await expect(sheet.getByRole('textbox', { name: 'Channel' })).toHaveValue('');
+  await sheet.getByRole('textbox', { name: 'Channel' }).fill('BBC Four');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(viewings.getByRole('listitem').first()).toContainText('TV: BBC Four');
   expect(errors).toEqual([]);
 });
 
