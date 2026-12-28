@@ -3,7 +3,9 @@
   import ManageNames from '../components/ManageNames.svelte';
   import Modal from '../components/Modal.svelte';
   import { APP_VERSION, checkForUpdate } from '../lib/appUpdate';
+  import Icon from '../components/Icon.svelte';
   import { backupJson, moviesCsv, previewBackup, viewingsCsv, type BackupPreview } from '../lib/backup';
+  import { appAddress, bookmarkletCode } from '../lib/bookmarklet';
   import { COUNTRY_CODES, PLACES, WEEK_STARTS, countryName } from '../lib/constants';
   import { checkRepo } from '../lib/github';
   import { library } from '../lib/store.svelte';
@@ -11,6 +13,20 @@
   import { toasts } from '../lib/toast.svelte';
   import type { Place, Theme } from '../lib/types';
   import { formatDate, nowIso, plural, today } from '../lib/util';
+
+  // ---- the "Add to Movie Log" bookmark ----
+  const bookmarklet = bookmarkletCode(appAddress());
+  let showCode = $state(false);
+
+  async function copyBookmarklet() {
+    try {
+      await navigator.clipboard.writeText(bookmarklet);
+      toasts.show('Copied. Now make the bookmark in Safari, as below.');
+    } catch {
+      showCode = true;
+      toasts.show('Couldn’t copy it. Select the code below and copy it instead.', 'error');
+    }
+  }
 
   // ---- sync ----
   // Guess the GitHub user from the Pages address (<user>.github.io).
@@ -231,6 +247,57 @@
     </p>
   </section>
 
+  <section class="card stack" aria-labelledby="clip-h">
+    <h2 id="clip-h">Add from TMDB</h2>
+    <p class="flat small">
+      A bookmark that adds the movie you’re looking at on TMDB (it works on IMDb, Letterboxd and Wikipedia too). It
+      opens Movie Log’s Add page with that movie, and you choose how to add it.
+    </p>
+
+    <h3 class="small">On a computer</h3>
+    <p class="flat small">
+      Drag this button to your bookmarks bar (if the bar is hidden, show it with Ctrl+Shift+B, or ⌘+Shift+B on a Mac).
+      Then, on a movie’s page, click the bookmark.
+    </p>
+    <p class="flat">
+      <a
+        class="btn bookmarklet"
+        href={bookmarklet}
+        onclick={(e) => {
+          e.preventDefault();
+          toasts.show('Drag this button to your bookmarks bar. Clicking it here does nothing.');
+        }}
+      >
+        <Icon name="bookmark" size={18} /> Add to Movie Log
+      </a>
+    </p>
+
+    <h3 class="small">On iPhone</h3>
+    <ol class="small help">
+      <li><button type="button" class="btn small" onclick={copyBookmarklet}>Copy the bookmark</button></li>
+      <li>
+        In Safari, save any page as a bookmark: <strong>•••</strong> (bottom right) → <strong>Share</strong> →
+        <strong>Add Bookmark</strong> → <strong>Save</strong>.
+      </li>
+      <li>
+        Open your bookmarks (<strong>•••</strong> → <strong>Bookmarks</strong>), tap <strong>Edit</strong>, then the new
+        bookmark. Name it “Add to Movie Log”, replace its address with what you copied, and tap <strong>Done</strong>.
+      </li>
+      <li>
+        To use it, on a movie’s page on TMDB tap the address bar, type “Add to Movie Log”, and tap the bookmark when
+        Safari suggests it.
+      </li>
+    </ol>
+    <p class="flat small muted">
+      On iPhone the bookmark opens Movie Log in Safari, which keeps its own copy, apart from the app on your Home Screen.
+      Connect sync in Safari too (with a token of its own), and what you add there reaches the app.
+    </p>
+    <details bind:open={showCode}>
+      <summary class="small">Show the code</summary>
+      <textarea class="code" readonly rows="4" aria-label="The bookmark’s code">{bookmarklet}</textarea>
+    </details>
+  </section>
+
   <section class="card stack" aria-labelledby="prefs-h">
     <h2 id="prefs-h">Preferences</h2>
     {#if !fresh}<p class="flat small muted" role="status">Getting your latest settings from your other devices…</p>{/if}
@@ -397,6 +464,21 @@
 
   details form {
     margin-top: 0.5rem;
+  }
+
+  .bookmarklet {
+    cursor: grab;
+  }
+
+  h3 {
+    margin: 0.4rem 0 0;
+  }
+
+  .code {
+    margin-top: 0.4rem;
+    font-family: ui-monospace, monospace;
+    font-size: 0.8rem;
+    word-break: break-all;
   }
 
   .help {

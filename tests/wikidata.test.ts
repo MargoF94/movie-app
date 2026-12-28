@@ -271,6 +271,19 @@ describe('lookupLink', () => {
     expect(lb.message).toContain('match its title');
   });
 
+  it('searches by the page’s own title, when the bookmark sent one', async () => {
+    const calls = fake({ search: (q) => (q.startsWith('Orbit Station (2019)') ? ['Q900001'] : []) });
+    const tmdb = await lookupLink({ kind: 'tmdb', id: 999999, words: 'orbit station' }, 'Orbit Station (2019)');
+    expect(calls[0].searchParams.get('srsearch')).toContain('haswbstatement:P4947=999999');
+    expect(tmdb.searchedFor).toBe('Orbit Station (2019)');
+    expect(tmdb.results.map((r) => r.wikidataId)).toEqual(['Q900001']);
+    expect(tmdb.keep).toEqual({ tmdbId: 999999 });
+    // IMDb links have no words of their own: only the page's title can help.
+    const imdb = await lookupLink({ kind: 'imdb', id: 'tt9999999' }, 'Orbit Station (2019)');
+    expect(imdb.results.map((r) => r.wikidataId)).toEqual(['Q900001']);
+    expect(imdb.keep).toEqual({ imdbId: 'tt9999999' });
+  });
+
   it('finds a movie from its Wikipedia article', async () => {
     fake({ byTitle: { 'enwiki:Orbit Station (film)': 'Q900001' } });
     const r = await lookupLink({ kind: 'wikipedia', lang: 'en', title: 'Orbit Station (film)', url: '' });

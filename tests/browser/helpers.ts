@@ -1,5 +1,5 @@
 // Shared by the browser checks.
-import { expect, type Page, type TestInfo } from '@playwright/test';
+import { expect, type Page, type Request, type Route, type TestInfo } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { wikiAnswer, type FakeWiki } from '../fixtures/wikidata';
 
@@ -50,7 +50,13 @@ const POSTER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="
   <text x="130" y="320" fill="#fff" font-family="sans-serif" font-size="26" text-anchor="middle">ORBIT</text></svg>`;
 
 /** Answers Wikidata, Wikipedia and Wikimedia's pictures; notes anything else the page asks for. */
-export async function fakeWiki(page: Page, f: FakeWiki | 'busy') {
+/** A page, or a whole browser context (so tabs the app opens get the same answers). */
+interface Routable {
+  on(event: 'request', listener: (request: Request) => unknown): unknown;
+  route(url: string, handler: (route: Route) => unknown): Promise<unknown>;
+}
+
+export async function fakeWiki(page: Routable, f: FakeWiki | 'busy') {
   const seen = { requests: [] as string[], withCredentials: [] as string[], elsewhere: [] as string[] };
   page.on('request', (r) => {
     const url = new URL(r.url());

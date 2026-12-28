@@ -44,6 +44,7 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | `src/lib/viewings.ts` | Statuses: `movieStatus` (worked out, never stored) and `transition` (every change between statuses → records to save, with `fields` for the viewing's details); `isWatching`/`isStopped`/`isFinished` (also read viewings from before schema 3), `activeViewing`, rewatches, minutes watched. Details: `DETAIL_KEYS`, `detailsOf`, `withDetails`, `editViewing` (the sheet's result), `ratingAfter` (the movie's rating follows a new rating on the latest viewing), `suggestions`, `FORMATS`/`splitFormat`/`joinFormat` |
 | `src/lib/backup.ts`, `csv.ts` | Backup JSON, import preview, movies/viewings CSV (BOM, formula guard) |
 | `src/lib/wikidata.ts` | Movie details without a key: search (`searchMovies`), links (`parseLink`/`lookupLink`), one movie (`fetchMovie` → `parseMovie`), Wikipedia summary and poster; people: `fetchFilmography` (one search per role: P57, P58, P161\|P725), `fetchPersonInfo` (description, bio, photo). Statement ranks: deprecated skipped, preferred first |
+| `src/lib/bookmarklet.ts` | The "Add to Movie Log" bookmark: `bookmarkletCode(appAddress())` (one line, no spaces or `%`), and what the Add page reads from it: `clipLink` (http(s) only), `titleFromPage` ("Title (Year) — The Movie Database (TMDB)" → "Title (Year)"), `isTmdbPage` |
 | `src/lib/adding.ts` | Details or the type-in form → records (`recordsFromDetails`, `recordsFromForm`), `findDuplicate`, people by `wd-Q…` id or name |
 | `src/lib/people.ts` | A person's movies in the library by role (`creditsByRole`, newest first) and `personStats` (movies, watched, my average) |
 | `src/lib/genres.ts` | The usual genres (fixed ids `g-…`) and `genresFromLabel()` for Wikidata's many genre labels |
@@ -85,6 +86,8 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 - Wikimedia pictures load with `crossorigin="anonymous"` so the service worker can cache them (`wikimedia-images`).
 - What's fetched for a person page (bio, photo, other movies) is never written to the library: viewing a page
   must not cause a sync. Roles come from the movies, never stored on the person.
+- `#/add?url=…&title=…` (the bookmark) only looks the movie up and shows it; adding always takes a tap, since any
+  site can open that address. The app never contacts TMDB, IMDb or Letterboxd: only Wikidata and Wikipedia.
 - Avoid regex lookbehind and other very new syntax: older iPhones fail to load the whole module.
 - Touch targets ≥ 44 px, every control labelled, text contrast ≥ 4.5:1 in both themes (browser checks test
   the first two). Dark colours are defined for both `prefers-color-scheme: dark` and `[data-theme=dark]`.

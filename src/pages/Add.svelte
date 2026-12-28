@@ -16,6 +16,7 @@
   import Icon from '../components/Icon.svelte';
   import Poster from '../components/Poster.svelte';
   import { addedMessage, findDuplicate, recordsFromDetails } from '../lib/adding';
+  import { clipLink, isTmdbPage, titleFromPage } from '../lib/bookmarklet';
   import { countryName, STATUS_LABEL } from '../lib/constants';
   import { router } from '../lib/router.svelte';
   import { library } from '../lib/store.svelte';
@@ -74,7 +75,23 @@
     });
   });
 
-  async function search(e?: Event) {
+  // Opened by the "Add to Movie Log" bookmark (#/add?url=…&title=…): look up the page it was used
+  // on. This only shows the movie: adding still takes a tap, since any site could open this address.
+  // The address keeps it until you search for something else, so a reloaded tab finds it again.
+  const clipUrl = $derived(clipLink(router.route.query.get('url')));
+  let fromClip = $state(false);
+  $effect(() => {
+    const url = clipUrl;
+    if (!url) return;
+    untrack(() => {
+      fromClip = true;
+      query = url;
+      void search(undefined, titleFromPage(router.route.query.get('title')));
+    });
+  });
+
+  /** `e` is your own search; without it, the bookmark's (with the page's title, `pageTitle`). */
+  async function search(e?: Event, pageTitle?: string) {
     e?.preventDefault();
     const q = query.trim();
     if (!q || busy) return;
@@ -88,14 +105,28 @@
     keep = {};
     chosen = null;
     details = null;
-    if (fromPerson) {
+    if (e && (fromPerson || fromClip)) {
       fromPerson = false;
-      router.setQuery({ wd: undefined, title: undefined, year: undefined });
+      fromClip = false;
+      router.setQuery({ wd: undefined, title: undefined, year: undefined, url: undefined });
     }
     try {
       const ref = parseLink(q);
-      if (ref) {
-        const found = await lookupLink(ref);
+      if (!ref && pageTitle !== undefined) {
+        // The bookmark was used on a page that isn't a movie link Movie Log knows.
+        if (isTmdbPage(q)) {
+          message = 'That TMDB page isn’t a movie. Open a movie’s page on TMDB, then use the bookmark again.';
+        } else if (pageTitle) {
+          query = pageTitle;
+          results = await searchMovies(pageTitle);
+          message = results.length
+            ? `These match the page’s title (“${pageTitle}”).`
+            : `Nothing matches the page’s title (“${pageTitle}”). Try other words, or type the movie in.`;
+        } else {
+          message = 'That page isn’t a movie link Movie Log knows. Search by title, or type the movie in.';
+        }
+      } else if (ref) {
+        const found = await lookupLink(ref, pageTitle || undefined);
         results = found.results;
         keep = found.keep;
         message = found.message ?? (found.results.length ? '' : 'Nothing found for that link.');
@@ -217,6 +248,16 @@
     <a href="#/add/new">Type it in</a>.
   </p>
 
+  {#if fromClip && sync.settled && !sync.config}
+    <p class="card small note">
+      <Icon name="cloudOff" size={18} />
+      <span>
+        Sync isn’t connected in this browser, so a movie added here stays here. To get it in Movie Log on your
+        Home Screen, connect sync in this browser too: <a href="#/settings">Settings → Sync</a>.
+      </span>
+    </p>
+  {/if}
+
   {#if message}<p class="flat msg" role="status">{message}</p>{/if}
 
   {#if chosen}
@@ -320,6 +361,18 @@
     gap: 0.5rem;
     align-items: center;
     margin: 0;
+  }
+
+  .note {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    margin: 0;
+  }
+
+  .note :global(svg) {
+    flex: none;
+    margin-top: 0.15em;
   }
 
   .search {

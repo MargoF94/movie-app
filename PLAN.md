@@ -248,6 +248,23 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
   - Couldn't be checked against the real Wikidata from the build machine (Wikimedia refuses it). Confirmed on
     the owner's iPhone on Dec 28, 2026: "Their other movies" appears for someone added through search.
 
+**Add from TMDB: a bookmark (asked for and built Dec 28, 2026)**
+- Settings → **Add from TMDB**: an "Add to Movie Log" button to drag to the bookmarks bar, and for iPhone a
+  **Copy the bookmark** button with the steps to make it in Safari (••• → Share → Add Bookmark; then Bookmarks →
+  Edit, paste it as the address). The code is shown too, in case copying fails.
+- The bookmark (`bookmarkletCode()` in `bookmarklet.ts`) sends only the page's address and title. It opens
+  `#/add?url=…&title=…` in a new tab, or the same tab when new ones are blocked.
+- The Add page looks the link up like a pasted one (TMDB id → Wikidata P4947). When Wikidata doesn't know it, it
+  searches for the page's own title ("Orbit Station (2019) — The Movie Database (TMDB)" → "Orbit Station (2019)"),
+  which also covers IMDb pages, whose links have no words. A TMDB page that isn't a movie says so; another site's
+  page is searched by its title. The TMDB id is kept on the movie added.
+- It only shows the movie: adding takes a tap, because any site could open that address. The address keeps the
+  link until you search for something else, so a tab the browser reloads finds it again.
+- On iPhone the bookmark opens Movie Log in Safari, which keeps its own copy apart from the Home Screen app.
+  When sync isn't connected in that browser, the Add page says so and links to Settings → Sync.
+- Checked with made-up TMDB pages served by the tests. Not checked: real TMDB pages (their title format was
+  confirmed from one example), a real iPhone's Safari, and Safari's steps, which change between iOS versions.
+
 **Step 2: the Library**
 - Posters or a list (small poster, title, year, director, my rating, last watched), remembered on each device.
 - Filters, kept in the address so Back returns to them: year watched, decade, genre, tag, country, language,

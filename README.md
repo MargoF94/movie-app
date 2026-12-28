@@ -16,6 +16,8 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
 4. **Add** a movie by searching its title (in any language), pasting a Wikipedia, IMDb, Letterboxd or
    TMDB link, or typing it in. Details and posters come from Wikidata and Wikipedia, with no key or account.
    Add it as **Watched** (it asks which day), **Currently watching** or **Want to watch**.
+   **Settings → Add from TMDB** has a bookmark that opens this for the movie page you're on (TMDB, IMDb,
+   Letterboxd or Wikipedia): drag it to the bookmarks bar on a computer, or copy it into Safari on iPhone.
 5. **Statuses:** on a movie's page, the status button changes it: Want to watch, Currently watching, Watched,
    Didn't finish (with how far you got), or Watched it again. Every viewing is listed there to edit or delete,
    and the Library has a tab for each status.

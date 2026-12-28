@@ -356,7 +356,11 @@ export interface LinkResult {
   keep: { tmdbId?: number; imdbId?: string; letterboxdUrl?: string };
 }
 
-export async function lookupLink(ref: LinkRef): Promise<LinkResult> {
+/**
+ * What a link points to. `title`, when known (the page's own title, sent by the bookmark), is what
+ * to search for when Wikidata doesn't know the link; otherwise the words in the link are used.
+ */
+export async function lookupLink(ref: LinkRef, title?: string): Promise<LinkResult> {
   switch (ref.kind) {
     case 'tmdb-tv':
       return { results: [], keep: {}, message: 'That’s a TV show. Movie Log has movies for now; TV shows come later.' };
@@ -386,6 +390,7 @@ export async function lookupLink(ref: LinkRef): Promise<LinkResult> {
     case 'imdb': {
       const ids = await searchIds(`haswbstatement:P345=${ref.id}`, 5);
       if (ids.length) return { results: await describe(ids, 'en'), keep: { imdbId: ref.id } };
+      if (title) return { ...(await fallback(title)), keep: { imdbId: ref.id } };
       return {
         results: [],
         keep: { imdbId: ref.id },
@@ -395,13 +400,14 @@ export async function lookupLink(ref: LinkRef): Promise<LinkResult> {
     case 'tmdb': {
       const ids = await searchIds(`haswbstatement:P4947=${ref.id}`, 5);
       if (ids.length) return { results: await describe(ids, 'en'), keep: { tmdbId: ref.id } };
-      if (ref.words) return { ...(await fallback(ref.words)), keep: { tmdbId: ref.id } };
+      const words = title || ref.words;
+      if (words) return { ...(await fallback(words)), keep: { tmdbId: ref.id } };
       return { results: [], keep: { tmdbId: ref.id }, message: 'Wikidata doesn’t know this TMDB link yet. Search by title, or type the movie in.' };
     }
     case 'letterboxd': {
       const ids = await searchIds(`haswbstatement:P6127=${ref.slug}`, 5);
       if (ids.length) return { results: await describe(ids, 'en'), keep: { letterboxdUrl: ref.url } };
-      return { ...(await fallback(slugWords(ref.slug))), keep: { letterboxdUrl: ref.url } };
+      return { ...(await fallback(title || slugWords(ref.slug))), keep: { letterboxdUrl: ref.url } };
     }
   }
 }
