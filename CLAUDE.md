@@ -46,14 +46,17 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | `src/lib/wikidata.ts` | Movie details without a key: search (`searchMovies`), links (`parseLink`/`lookupLink`), one movie (`fetchMovie` → `parseMovie`), Wikipedia summary and poster; people: `fetchFilmography` (one search per role: P57, P58, P161\|P725), `fetchPersonInfo` (description, bio, photo). Statement ranks: deprecated skipped, preferred first |
 | `src/lib/bookmarklet.ts` | The "Add to Movie Log" bookmark: `bookmarkletCode(appAddress())` (one line, no spaces or `%`), and what the Add page reads from it: `clipLink` (http(s) only), `titleFromPage` ("Title (Year) — The Movie Database (TMDB)" → "Title (Year)"), `isTmdbPage` |
 | `src/lib/adding.ts` | Details or the type-in form → records (`recordsFromDetails`, `recordsFromForm`), `findDuplicate`, people by `wd-Q…` id or name |
+| `src/lib/browse.ts` | The Library's filters and orders: `FILTERS`, `valuesOf` (a movie's values for one; years and places from finished viewings), `matches` (all on, any capitals; `except` one), `choices` (with counts, the filter's own left out), `label`, `SORTS`, `sortMovies` (missing values last either way; "The/A/An" ignored) |
+| `src/lib/bulk.ts` | Select's changes to several movies: `editIds` (tags, genres) and `setSeries`, each a `Change` whose `undo(now)` takes back only what it did (as Reading Log's bulk.ts); `tally` |
+| `src/lib/prefs.svelte.ts` | Screen choices kept on the device in `meta`, never synced (`libraryView`); `load()` runs before the first screen |
 | `src/lib/people.ts` | A person's movies in the library by role (`creditsByRole`, newest first) and `personStats` (movies, watched, my average) |
 | `src/lib/genres.ts` | The usual genres (fixed ids `g-…`) and `genresFromLabel()` for Wikidata's many genre labels |
 | `src/lib/constants.ts` | Countries and languages: names ↔ codes (`countryCode`, `languageCode`, old countries like SU); `STATUSES` with labels and icons |
 | `src/lib/markdown.ts`, `placeholder.ts` | Markdown → clean HTML (spoilers); drawn-poster colour and title size |
 | `src/lib/appUpdate.ts` | Service worker registration, update checks, reload at a quiet moment |
 | `src/App.svelte` | Shell: tabs / side menu, top bar, routes, toasts (each can carry several buttons: `toasts.show(text, kind, ms, [actions])`), theme, spoiler reveal |
-| `src/pages/` | `Home` (Currently watching, counts), `Add` (search, link, preview), `MovieForm` (type in / edit details, poster), `MoviePage` (your rating, favourite, Log a viewing, status, Your viewings, review, notes; names link to people), `PersonPage` (`#/person/<id>`: movies by role, counts, average; bio, photo and other movies from Wikidata), `Library` (a tab per status, simple grid for now), `Settings` |
-| `src/components/` | `Modal` (native dialog), `Poster` (picture or drawn), `StatusMenu` (as Reading Log's), `ViewingDialog` (which day, how far, rating that day, where, who with, format, note; edits a viewing), `StarRating` (Reading Log's half stars; `ratingText`), `TextDialog` (review / notes: Write, Preview, Has spoilers), `ChoiceField` (one choice: used before, usual ones, Other… to type), `PeopleField` (who with: names one by one; a typed name counts before it's added), `AddAs` (add with a status), `SyncBadge`, `ManageNames`, `Icon`, `ComingSoon` |
+| `src/pages/` | `Home` (Currently watching, counts), `Add` (search, link, preview), `MovieForm` (type in / edit details, poster), `MoviePage` (your rating, favourite, Log a viewing, status, Your viewings, review, notes; names link to people), `PersonPage` (`#/person/<id>`: movies by role, counts, average; bio, photo and other movies from Wikidata), `Library` (a tab per status; Sort and filter sheet, filter chips; posters or list; Select with a bar of Tags, Genres, Series), `Settings` |
+| `src/components/` | `Modal` (native dialog), `Poster` (picture or drawn), `StatusMenu` (as Reading Log's), `ViewingDialog` (which day, how far, rating that day, where, who with, format, note; edits a viewing), `StarRating` (Reading Log's half stars; `ratingText`), `TextDialog` (review / notes: Write, Preview, Has spoilers), `ChoiceField` (one choice: used before, usual ones, Other… to type), `PeopleField` (who with: names one by one; a typed name counts before it's added), `AddAs` (add with a status), `BulkEdit` (Select's sheet: tags and genres all/some/none, series; one save with Undo), `SyncBadge`, `ManageNames`, `Icon`, `ComingSoon` |
 
 ## Invariants (don't regress)
 - Every change goes through `library.put()` (or helpers that call it). Never write to Dexie directly
@@ -86,6 +89,10 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 - Wikimedia pictures load with `crossorigin="anonymous"` so the service worker can cache them (`wikimedia-images`).
 - What's fetched for a person page (bio, photo, other movies) is never written to the library: viewing a page
   must not cause a sync. Roles come from the movies, never stored on the person.
+- The Library's tab, filters and order live in the address (`router.setQuery`, which replaces the entry), so Back
+  from a movie returns to them. A page that puts a bar above the tabs sets `--toast-lift` so messages stay above it.
+- Screen choices that shouldn't follow me to other devices (posters or list) go in `meta` through `prefs`, not
+  in `settings` and not in localStorage.
 - `#/add?url=…&title=…` (the bookmark) only looks the movie up and shows it; adding always takes a tap, since any
   site can open that address. The app never contacts TMDB, IMDb or Letterboxd: only Wikidata and Wikipedia.
 - Avoid regex lookbehind and other very new syntax: older iPhones fail to load the whole module.

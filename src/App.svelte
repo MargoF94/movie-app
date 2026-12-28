@@ -6,6 +6,7 @@
   import { checkForUpdate } from './lib/appUpdate';
   import { router } from './lib/router.svelte';
   import { library } from './lib/store.svelte';
+  import { prefs } from './lib/prefs.svelte';
   import { sync } from './lib/sync.svelte';
   import { toasts } from './lib/toast.svelte';
   import Add from './pages/Add.svelte';
@@ -20,6 +21,7 @@
 
   onMount(async () => {
     try {
+      await prefs.load();
       await library.load();
       await sync.init();
     } catch (e) {
@@ -321,7 +323,8 @@
     z-index: 100;
     left: 50%;
     translate: -50% 0;
-    bottom: calc(var(--nav-h) + 1rem + env(safe-area-inset-bottom));
+    /* --toast-lift: room for a bar a page puts above the tabs (the Library's selection bar). */
+    bottom: calc(var(--nav-h) + 1rem + env(safe-area-inset-bottom) + var(--toast-lift, 0px));
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -378,7 +381,7 @@
 
   @media (min-width: 900px) {
     .toasts {
-      bottom: 1.5rem;
+      bottom: calc(1.5rem + var(--toast-lift, 0px));
     }
   }
 </style>

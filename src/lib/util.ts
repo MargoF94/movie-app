@@ -70,3 +70,11 @@ export function formatMinutes(minutes: number): string {
 
 /** Waits `ms` milliseconds. */
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** “4½ stars”, “1 star”, “Not rated”. */
+export function ratingText(v: number | undefined): string {
+  if (!v) return 'Not rated';
+  const whole = Math.floor(v);
+  const text = `${whole || ''}${v % 1 ? '½' : ''}`;
+  return `${text} ${v === 1 ? 'star' : 'stars'}`;
+}

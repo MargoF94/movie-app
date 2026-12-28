@@ -38,7 +38,7 @@ test('the library has a tab for each status, with counts', async ({ page }, info
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(5);
   // The latest watched first.
   await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('Paper Lanterns at Dusk');
-  await expect(page.getByText('5 movies: watched')).toBeVisible();
+  await expect(page.getByText('5 movies · date watched, latest first')).toBeVisible();
 
   await tabs.getByRole('button', { name: 'Currently watching, 0' }).click();
   await expect(page.getByText('You’re not watching anything right now.')).toBeVisible();

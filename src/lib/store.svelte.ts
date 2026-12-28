@@ -184,6 +184,7 @@ class Library {
   async addRecords(r: NewRecords): Promise<void> {
     await this.put('people', r.people);
     await this.put('genres', r.genres);
+    await this.put('tags', r.tags ?? []);
     await this.put('collections', r.collections);
     await this.put('movies', [r.movie]);
   }

@@ -141,6 +141,15 @@ describe('recordsFromForm', () => {
     expect(r.movie.directorIds[1]).toBe(r.people[0].id);
   });
 
+  it('keeps the movie’s tags, and makes typed ones that don’t exist yet', () => {
+    const existing = { ...emptyCollections(), tags: [named('t1', 'Rainy day')] };
+    const base = { ...recordsFromForm(form(), emptyCollections(), { now: NOW, id: 'm1' }).movie, tagIds: ['t0'] };
+    const r = recordsFromForm(form({ tagIds: ['t0'], newTags: ['rainy  DAY', ' festival ', 'Festival'] }), existing, { now: NOW, base });
+    expect(r.tags?.map((t) => t.name)).toEqual(['festival']);
+    expect(r.movie.tagIds).toEqual(['t0', 't1', r.tags![0].id]);
+    expect(formFor(r.movie, new Map()).tagIds).toEqual(r.movie.tagIds);
+  });
+
   it('makes new genres: the usual ones with their fixed id', () => {
     const r = recordsFromForm(form({ newGenres: ['drama', 'Tokusatsu'] }), emptyCollections(), { now: NOW });
     expect(r.genres.map((g) => g.name)).toEqual(['Drama', 'Tokusatsu']);

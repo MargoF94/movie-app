@@ -30,7 +30,12 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
 8. **People:** every director, writer and actor on a movie's page opens their page: their movies in your
    library by role, how many you've watched and your average rating, and (for people on Wikidata) a short bio,
    a photo and their other movies, which you can add from there.
-9. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+9. **Library:** a tab for each status, and **Sort and filter** for the order and the filters (year watched,
+   decade, genre, tag, country, language, your rating, where and which service), each choice showing how many
+   movies it leaves. Posters or a list: each device remembers which. **Select** picks several movies to change
+   their tags, genres or series together, with Undo. On a movie's page, a genre or tag shows the Library
+   filtered by it; tags are added in Edit details or with Select.
+10. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.

@@ -5,8 +5,9 @@ an iPhone from Safari (and used on a computer), keeping everything on the device
 private GitHub repository. No server, no account, no ads. Interface in English; titles and names in any
 script (English, Japanese, Russian…).
 
-Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026) at
-https://margof94.github.io/movie-app/. Next: the rest of phase 3 (Logging), planned below, waiting for the owner's go-ahead.
+Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
+phase 3 (Logging) steps 1 and 2, people pages and the TMDB bookmark, at https://margof94.github.io/movie-app/.
+Next: phase 3 step 3 (the movie page's look), planned below.
 
 ---
 
@@ -271,6 +272,28 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
   my rating, place, service. Sorting: date watched, date added, title, year, my rating, running time.
 - **Select** several movies to change their tags, genres or series together, as Reading Log's bulk edit (lists
   join in phase 4). Tags can be added to a movie in Edit details.
+- Three mockups of reaching the filters were shown on Dec 28, 2026 (a Filters panel of dropdowns as Reading
+  Log's, a sideways row of chips, one sheet); the owner chose **one sheet**.
+- As built (Dec 28, 2026):
+  - **Sort and filter** opens one sheet: the order (and which way round), then each filter as buttons with how
+    many movies each would leave, counted with the other filters on. Groups longer than 14 show 12 and
+    "Show all". The filters on show under the button as chips with ×, and "Clear all" when there are several.
+  - The tab, filters and order are in the address (`#/library?show=watched&genre=g-drama&sort=title&order=reversed`),
+    so Back from a movie returns to them. Usual order: date added for All and Want to watch, else date watched.
+    Movies without the value (never watched, not rated…) come last either way; "The", "A", "An" don't count.
+  - Posters or a list: kept in the device's `meta` table (`library-view`, never synced), read before the
+    first screen so a list doesn't flash as posters. The list shows the poster, title, year · directors, the
+    status with when (watched, started, added), and my rating.
+  - **Select**: tapping posters picks them; a bar above the tabs has All N / None, Tags, Genres and Series.
+    Tags and genres: each shows whether all, some (a dash, with how many) or none of the selected have it; tick
+    to add to all, untick to take off all, leave the dash to keep them; new ones can be typed. Series: one
+    choice for all of them, or a new series; a movie moving to another series loses its number. One message
+    with Undo, which takes back only what that change did; a tag, genre or series it made goes again if unused.
+    Messages move up above the bar while it's there.
+  - Edit details has a Tags section; a genre or tag typed but not added yet is saved too.
+  - On a movie's page, genres and tags are links to the Library filtered by them.
+  - Small drawn posters (80 px wide or less: lists, search results) show the title's first letter instead
+    of a title that can't fit.
 
 **Step 3: the movie page's look**
 - The poster's colour washed behind the top of the page (drawn posters use their own colour).

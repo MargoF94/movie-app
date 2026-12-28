@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ratingText } from '../lib/util';
+
   // Half-star rating, as in Reading Log. Read-only unless `onchange` is given: then tap a star's
   // left or right half to rate, tap the current rating again to clear it, or use the arrow keys
   // (a range input that screen readers announce, hidden behind the stars).
@@ -33,13 +35,7 @@
 </script>
 
 <script module lang="ts">
-  /** “4½ stars”, “1 star”, “Not rated”. */
-  export function ratingText(v: number | undefined): string {
-    if (!v) return 'Not rated';
-    const whole = Math.floor(v);
-    const text = `${whole || ''}${v % 1 ? '½' : ''}`;
-    return `${text} ${v === 1 ? 'star' : 'stars'}`;
-  }
+  export { ratingText } from '../lib/util';
 </script>
 
 <div class="rating" class:interactive={!!onchange}>

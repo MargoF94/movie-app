@@ -23,6 +23,10 @@
   const peopleOf = (ids: string[]) => ids.map(person).filter((p) => !!p).map((p) => p!);
   const collection = $derived(movie?.collectionId ? library.collectionsById.get(movie.collectionId) : undefined);
   const genres = $derived((movie?.genreIds ?? []).map((g) => library.genresById.get(g)).filter((g) => !!g));
+  const tags = $derived.by(() => {
+    const byId = new Map(library.data.tags.filter((t) => !t.deleted).map((t) => [t.id, t]));
+    return (movie?.tagIds ?? []).map((t) => byId.get(t)).filter((t) => !!t);
+  });
 
   const facts = $derived(
     movie
@@ -154,8 +158,11 @@
         {#if movie.titleReading}<p class="flat small muted">{movie.titleReading}</p>{/if}
         {#if facts}<p class="flat small muted">{facts}</p>{/if}
         {#if peopleOf(movie.directorIds).length}<p class="flat small">Directed by {@render names(movie.directorIds)}</p>{/if}
-        {#if genres.length}
-          <p class="flat chips">{#each genres as g (g!.id)}<span class="chip">{g!.name}</span>{/each}</p>
+        {#if genres.length || tags.length}
+          <p class="flat chips">
+            {#each genres as g (g!.id)}<a class="chip" href="#/library?genre={encodeURIComponent(g!.id)}" aria-label="Genre: {g!.name}">{g!.name}</a>{/each}
+            {#each tags as t (t!.id)}<a class="chip tag" href="#/library?tag={encodeURIComponent(t!.id)}" aria-label="Tag: {t!.name}"><Icon name="tag" size={12} />{t!.name}</a>{/each}
+          </p>
         {/if}
       </div>
     </header>
@@ -521,5 +528,15 @@
 
   .crew dd {
     margin: 0;
+  }
+
+  a.chip:hover {
+    color: var(--accent);
+  }
+
+  .chip.tag {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-2);
   }
 </style>

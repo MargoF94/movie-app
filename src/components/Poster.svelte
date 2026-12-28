@@ -46,6 +46,10 @@
     };
   });
 
+  // Small drawn posters (lists, search results) show the title's first letter: the title is
+  // written next to them anyway, and long words can't fit.
+  const initial = $derived([...movie.title.replace(/^(the|an?)\s+/i, '').replace(/^[^\p{L}\p{N}]+/u, '')][0]?.toUpperCase() ?? '');
+
   // Wikipedia's pictures allow it: loaded this way, the app can keep them for offline use.
   const cors = $derived(src?.startsWith('https://upload.wikimedia.org/') ? 'anonymous' : undefined);
 </script>
@@ -59,6 +63,7 @@
     <div class="drawn" style:background={placeholderColour(movie.title)} aria-hidden="true">
       <span class="title" style:font-size="{(1.3 * titleScale(movie.title)).toFixed(2)}em">{movie.title}</span>
       {#if movie.year}<span class="year">{movie.year}</span>{/if}
+      <span class="initial">{initial}</span>
     </div>
   {/if}
 </div>
@@ -110,5 +115,30 @@
   .year {
     opacity: 0.8;
     letter-spacing: 0.04em;
+  }
+
+  .initial {
+    display: none;
+  }
+
+  @container (max-width: 80px) {
+    .drawn {
+      justify-content: center;
+      align-items: center;
+    }
+
+    .title,
+    .year {
+      display: none;
+    }
+
+    .initial {
+      display: block;
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 42cqi;
+      line-height: 1;
+      opacity: 0.9;
+    }
   }
 </style>

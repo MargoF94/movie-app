@@ -27,15 +27,17 @@ export function addedMessage(title: string, status: 'want' | 'watching' | 'watch
 
 export const wikidataRecordId = (wikidataId: string): string => `wd-${wikidataId}`;
 
-/** Everything a new movie needs saved: the movie, and the people, genres and series it points to. */
+/** Everything a new movie needs saved: the movie, and the people, genres, tags and series it points to. */
 export interface NewRecords {
   movie: Movie;
   people: Person[];
   genres: NamedRecord[];
+  /** Tags typed in Edit details that didn't exist yet. */
+  tags?: NamedRecord[];
   collections: MovieCollection[];
 }
 
-type Existing = Pick<Collections, 'movies' | 'people' | 'genres' | 'collections'>;
+type Existing = Pick<Collections, 'movies' | 'people' | 'genres' | 'collections'> & Partial<Pick<Collections, 'tags'>>;
 
 /** Leaves out fields that are undefined or empty lists that aren't required, so library.json stays tidy. */
 function tidy<T extends object>(record: T, keepLists: string[] = []): T {
@@ -213,6 +215,9 @@ export interface MovieForm {
   genreIds: string[];
   /** Genres typed in that don't exist yet. */
   newGenres: string[];
+  tagIds: string[];
+  /** Tags typed in that don't exist yet. */
+  newTags: string[];
   countries: string[];
   languages: string[];
   overview: string;
@@ -264,6 +269,20 @@ export function recordsFromForm(
     if (record) genres.push(record);
     genreIds.push(id);
   }
+  const tags: NamedRecord[] = [];
+  const tagIds = [...form.tagIds];
+  for (const raw of form.newTags) {
+    const name = raw.trim().replace(/\s+/g, ' ');
+    if (!name) continue;
+    const found = [...tags, ...(existing.tags ?? [])].find((t) => !t.deleted && normalize(t.name) === normalize(name));
+    if (found) {
+      tagIds.push(found.id);
+      continue;
+    }
+    const tag: NamedRecord = { id: newId(), createdAt: now, updatedAt: now, name };
+    tags.push(tag);
+    tagIds.push(tag.id);
+  }
   const movie = tidy<Movie>(
     {
       ...(base ?? { id: opts.id ?? newId(), createdAt: now, tagIds: [], writerIds: [], cast: [] }),
@@ -275,6 +294,7 @@ export function recordsFromForm(
       runtimeMinutes: toNumber(form.runtimeMinutes),
       directorIds: people.ids,
       genreIds: [...new Set(genreIds)],
+      tagIds: [...new Set(tagIds)],
       countries: [...new Set(form.countries)],
       languages: [...new Set(form.languages)],
       overview: form.overview.trim() || undefined,
@@ -285,7 +305,7 @@ export function recordsFromForm(
     } as Movie,
     MOVIE_LISTS,
   );
-  return { movie, people: people.records, genres, collections: [] };
+  return { movie, people: people.records, genres, tags, collections: [] };
 }
 
 /** The form's starting values for a movie (empty for a new one). */
@@ -302,6 +322,8 @@ export function formFor(movie: Movie | undefined, people: Map<string, Person>): 
       .join(', '),
     genreIds: [...(movie?.genreIds ?? [])],
     newGenres: [],
+    tagIds: [...(movie?.tagIds ?? [])],
+    newTags: [],
     countries: [...(movie?.countries ?? [])],
     languages: [...(movie?.languages ?? [])],
     overview: movie?.overview ?? '',

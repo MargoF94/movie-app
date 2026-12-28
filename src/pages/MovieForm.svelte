@@ -94,6 +94,24 @@
   // Genres typed in that aren't one of the usual ones, shown as chips to remove.
   const typedGenres = $derived(form.newGenres.filter((n) => !GENRES.some((g) => normalize(g.name) === normalize(n))));
 
+  // ---- tags: my own labels ----
+  const tagOptions = $derived(library.named('tags'));
+  function toggleTag(id: string) {
+    form.tagIds = form.tagIds.includes(id) ? form.tagIds.filter((t) => t !== id) : [...form.tagIds, id];
+  }
+  let otherTag = $state('');
+  function addTag() {
+    const name = otherTag.trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    const found = library.findNamed('tags', name);
+    if (found) {
+      if (!form.tagIds.includes(found.id)) form.tagIds = [...form.tagIds, found.id];
+    } else if (!form.newTags.some((n) => normalize(n) === normalize(name))) {
+      form.newTags = [...form.newTags, name];
+    }
+    otherTag = '';
+  }
+
   // ---- countries and languages ----
   const countries = COUNTRY_CODES.map((code) => ({ code, name: countryName(code) })).sort((a, b) => collator.compare(a.name, b.name));
   const languages = allLanguageCodes().map((code) => ({ code, name: languageName(code) }));
@@ -130,6 +148,9 @@
   /** Saves the details; a new movie is added with a status. */
   async function save(status?: 'want' | 'watching' | 'watched', when: StatusDetails = {}) {
     if (!validate()) return;
+    // A genre or tag typed but not added yet counts.
+    addOtherGenre();
+    addTag();
     const year = Number(form.year);
     saving = true;
     try {
@@ -244,6 +265,43 @@
             />
           </label>
           <button type="button" class="btn" onclick={addOtherGenre} disabled={!otherGenre.trim()}>Add genre</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="card stack">
+        <legend class="label">Tags</legend>
+        {#if tagOptions.length || form.newTags.length}
+          <div class="chips">
+            {#each tagOptions as t (t.id)}
+              <button type="button" class="chip toggle" aria-pressed={form.tagIds.includes(t.id)} onclick={() => toggleTag(t.id)}>
+                {#if form.tagIds.includes(t.id)}<Icon name="check" size={14} />{/if}{t.name}
+              </button>
+            {/each}
+            {#each form.newTags as name (name)}
+              <button type="button" class="chip toggle" aria-pressed="true" aria-label="Remove tag {name}" onclick={() => (form.newTags = form.newTags.filter((n) => n !== name))}>
+                <Icon name="check" size={14} />{name}
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <p class="small muted flat">Your own labels, such as “rainy day” or “with family”. The Library can show just the movies with one.</p>
+        {/if}
+        <div class="row nowrap">
+          <label class="field grow">
+            <span>New tag</span>
+            <input
+              bind:value={otherTag}
+              autocomplete="off"
+              maxlength="80"
+              onkeydown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addTag();
+                }
+              }}
+            />
+          </label>
+          <button type="button" class="btn" onclick={addTag} disabled={!otherTag.trim()}>Add tag</button>
         </div>
       </fieldset>
 
