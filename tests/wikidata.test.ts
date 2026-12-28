@@ -1,19 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   FILM_FILTER,
+  fetchFilmography,
   fetchMovie,
+  fetchPersonInfo,
   LOOKUP_UNREACHABLE,
   LookupError,
   lookupLink,
   parseLink,
   parseMovie,
   parseQuery,
+  photoFromSummary,
   posterFromSummary,
   referencedIds,
   scriptLanguage,
   searchMovies,
 } from '../src/lib/wikidata';
-import { namedMap, ORBIT, ORBIT_SUMMARY, PAPER_FOX, wikiAnswer, type FakeWiki } from './fixtures/wikidata';
+import { MIRA, MIRA_SUMMARY, namedMap, ORBIT, ORBIT_SUMMARY, PAPER_FOX, wikiAnswer, type FakeWiki } from './fixtures/wikidata';
 
 // ---- a pretend Wikidata and Wikipedia, answering like the real ones ----
 
@@ -308,5 +311,66 @@ describe('fetchMovie', () => {
   it('says so when the movie is gone from Wikidata', async () => {
     fake();
     await expect(fetchMovie('Q999999')).rejects.toThrow('doesn’t have this movie');
+  });
+});
+
+describe('a person’s movies and bio', () => {
+  // Mira Kalnins directed and wrote Orbit Station and Orbit (2012), and acted in Orbit (1997).
+  const search = (q: string) =>
+    q.startsWith('haswbstatement:P57=Q900101 ') ? ['Q900001', 'Q900012'] :
+    q.startsWith('haswbstatement:P58=Q900101 ') ? ['Q900001'] :
+    q.startsWith('haswbstatement:P161=Q900101|P725=Q900101 ') ? ['Q900011'] : [];
+
+  it('searches films by role, and lists each once with its roles, newest first', async () => {
+    const calls = fake({ search, thumbs: { 'Orbit (1997 film)': 'https://upload.wikimedia.org/x/120px-Orbit.jpg' } });
+    const { credits, more } = await fetchFilmography('Q900101');
+    expect(credits.map((c) => [c.wikidataId, c.year, c.roles])).toEqual([
+      ['Q900001', 2019, ['director', 'writer']],
+      ['Q900012', 2012, ['director']],
+      ['Q900011', 1997, ['cast']],
+    ]);
+    expect(credits[2].thumbnail).toBe('https://upload.wikimedia.org/x/120px-Orbit.jpg');
+    expect(more).toBe(false);
+    const searches = calls.filter((u) => u.searchParams.get('list') === 'search').map((u) => u.searchParams.get('srsearch'));
+    expect(searches).toHaveLength(3);
+    // Films only, in each role.
+    for (const q of searches) expect(q).toContain(FILM_FILTER);
+    // Only Wikimedia, anonymously readable from a web page.
+    for (const u of calls) expect(u.searchParams.get('origin') ?? '*').toBe('*');
+  });
+
+  it('says when Wikidata has more than it gave', async () => {
+    fake({ search, total: (q) => (q.includes('P161=') ? 120 : 0) });
+    expect((await fetchFilmography('Q900101')).more).toBe(true);
+  });
+
+  it('asks nothing for an id that isn’t a Wikidata item', async () => {
+    const calls = fake({ search });
+    expect(await fetchFilmography('wd-Q900101')).toEqual({ credits: [], more: false });
+    expect(await fetchPersonInfo('Q1 OR 1')).toEqual({});
+    expect(calls).toHaveLength(0);
+  });
+
+  it('gets the description, bio and photo, without tracking parts', async () => {
+    fake({ entities: [MIRA], summaries: { 'en.wikipedia.org:Mira_Kalnins': MIRA_SUMMARY } });
+    expect(await fetchPersonInfo('Q900101')).toEqual({
+      description: 'Latvian film director (born 1975)',
+      wikipediaUrl: 'https://en.wikipedia.org/wiki/Mira_Kalnins',
+      extract: 'Mira Kalnins (born 1975) is a Latvian film director and screenwriter, known for Orbit Station.',
+      photo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Mira_Kalnins.jpg/320px-Mira_Kalnins.jpg',
+    });
+  });
+
+  it('gives what it can when there’s no article, and says plainly when Wikidata is busy', async () => {
+    fake({ entities: [{ ...MIRA, sitelinks: {} }] });
+    expect(await fetchPersonInfo('Q900101')).toEqual({ description: 'Latvian film director (born 1975)' });
+    fake({ fail: 429 });
+    await expect(fetchFilmography('Q900101')).rejects.toThrow(LookupError);
+  });
+
+  it('only takes photos from Wikimedia', () => {
+    expect(photoFromSummary({ thumbnail: { source: 'https://example.com/x.jpg', width: 1, height: 1 } })).toBeUndefined();
+    expect(photoFromSummary({ thumbnail: { source: 'http://upload.wikimedia.org/x.jpg', width: 1, height: 1 } })).toBeUndefined();
+    expect(photoFromSummary(undefined)).toBeUndefined();
   });
 });

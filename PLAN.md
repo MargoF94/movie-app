@@ -226,13 +226,23 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
   - Asked for at the same time (Dec 28): people's names become links to a page with their movies. Built as its
     own step next, see "People pages" below.
 
-**People pages (asked for Dec 28, 2026; next)**
+**People pages (asked for and built Dec 28, 2026)**
 - Every actor, director and writer name on a movie page links to `#/person/<id>`.
 - The person page: name (and other scripts), their movies in my library by role (directed, wrote, acted in), with
   counts and my average rating; then their other movies from Wikidata, to open and add (searches by role:
   `haswbstatement:P57=…` director, `P58` writer, `P161` cast, `P725` voice), and a photo and short bio from
   Wikipedia when there is one.
 - People in the brief's phase 4 (a list of everyone, most watched first) builds on this.
+- As built:
+  - Names under the title, in Cast and in Crew are links; each cast entry is one link at least 44 px tall.
+  - "Their other movies" leaves out the ones listed above. A movie that's in the library without this person on
+    it (only the first ten of a cast are kept) shows **Open** instead of **Add**. **Add** opens
+    `#/add?wd=Q…&title=…&year=…`: the movie's details on the Add page, with a Back button.
+  - Up to 50 films per role, the best-known first (Wikidata's search ranking); a note says when there are more.
+  - Fetched once per person while the app is open; offline, what was fetched still shows, otherwise it says
+    it's offline. A refusal shows "Try again". The photo and bio are best effort, never saved in the library.
+  - Not checked against the real Wikidata from the build machine (Wikimedia refuses it): the searches use the
+    same `haswbstatement` search as Add, which works on the phone.
 
 **Step 2: the Library**
 - Posters or a list (small poster, title, year, director, my rating, last watched), remembered on each device.

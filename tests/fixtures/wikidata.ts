@@ -130,9 +130,31 @@ export const SEARCH_HITS: Entity[] = [
   { id: 'Q900013', labels: terms({ mul: 'Orbit' }), descriptions: terms({ en: 'song by The Lanterns' }) },
 ];
 
+/** A director on Wikidata, with an English Wikipedia article (her filmography is in the tests). */
+export const MIRA: Entity = {
+  id: 'Q900101',
+  labels: terms({ en: 'Mira Kalnins', ru: 'Мира Калныньш' }),
+  descriptions: terms({ en: 'Latvian film director (born 1975)' }),
+  sitelinks: { enwiki: { site: 'enwiki', title: 'Mira Kalnins' } },
+};
+
+/** English Wikipedia's summary of "Mira Kalnins": a bio and a portrait. */
+export const MIRA_SUMMARY = {
+  extract: 'Mira Kalnins (born 1975) is a Latvian film director and screenwriter, known for Orbit Station.',
+  thumbnail: {
+    source: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Mira_Kalnins.jpg/320px-Mira_Kalnins.jpg?utm_source=en.wikipedia.org',
+    width: 320,
+    height: 427,
+  },
+};
+
 export interface FakeWiki {
   /** Ids found by the full-text search, given what was searched for (with the film filter). */
   search?: (srsearch: string) => string[];
+  /** How many there are in all, when more than were found (Wikidata gives the first 50). */
+  total?: (srsearch: string) => number;
+  /** Entities to add, or to use in place of the made-up ones above. */
+  entities?: Entity[];
   /** Ids found by the label search, given the text and language. */
   label?: (search: string, lang: string) => string[];
   /** "enwiki:Title" → id, for Wikipedia links. */
@@ -148,11 +170,16 @@ export interface FakeWiki {
  * Used by the unit tests (as fetch) and by the browser checks (as a route).
  */
 export function wikiAnswer(url: URL, f: FakeWiki = {}): { status: number; body: unknown } {
-  const all = new Map<string, Entity>([...NAMED, ORBIT, PAPER_FOX, ...SEARCH_HITS].map((e) => [e.id, e]));
+  const all = new Map<string, Entity>([...NAMED, ORBIT, PAPER_FOX, ...SEARCH_HITS, ...(f.entities ?? [])].map((e) => [e.id, e]));
   const p = url.searchParams;
   if (url.hostname === 'www.wikidata.org' && url.pathname === '/w/api.php') {
     const action = p.get('action');
-    if (action === 'query') return { status: 200, body: { query: { search: (f.search?.(p.get('srsearch')!) ?? []).map((title) => ({ ns: 0, title })) } } };
+    if (action === 'query') {
+      const q = p.get('srsearch')!;
+      const found = f.search?.(q) ?? [];
+      const totalhits = Math.max(found.length, f.total?.(q) ?? 0);
+      return { status: 200, body: { query: { searchinfo: { totalhits }, search: found.map((title) => ({ ns: 0, title })) } } };
+    }
     if (action === 'wbsearchentities') return { status: 200, body: { search: (f.label?.(p.get('search')!, p.get('language')!) ?? []).map((id) => ({ id })) } };
     if (action === 'wbgetentities') {
       if (p.get('sites')) {

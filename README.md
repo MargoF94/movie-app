@@ -24,7 +24,10 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
 7. **Rating and reviews:** half stars from ½ to 5 (tap a star's left or right half; tap again to clear). The
    movie's rating is what you think now; each viewing keeps the rating from that day. Reviews and notes take
    Markdown, with `||spoilers||` hidden until tapped, and a review can be hidden whole. The heart marks a favourite.
-8. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+8. **People:** every director, writer and actor on a movie's page opens their page: their movies in your
+   library by role, how many you've watched and your average rating, and (for people on Wikidata) a short bio,
+   a photo and their other movies, which you can add from there.
+9. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.

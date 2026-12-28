@@ -7,12 +7,16 @@
 //   A movie:    the movie (wbgetentities with claims), the names of what it points to (people,
 //               genres, countries, languages, series) in one more request, and the Wikipedia
 //               summary for the poster and the overview. 3 requests.
+//   A person:   their films by role (one search each: directed, wrote, acted in), the films' names
+//               and posters as for searching, and their description, bio and photo (wbgetentities,
+//               Wikipedia summary). About 7 requests, once per person page opened.
 //
 // Wikimedia limits requests per internet address. A refused request reaches the browser as a
 // failed connection (the refusal has no CORS header), so "couldn't reach" also says "busy".
 // Statements marked deprecated (old or wrong values) are skipped; preferred ones come first.
 import { countryCode, languageCode } from './constants';
 import { genresFromLabel, type GenreDef } from './genres';
+import { collator } from './util';
 
 export const WIKIDATA_API = 'https://www.wikidata.org/w/api.php';
 
@@ -270,6 +274,15 @@ export function toCandidates(entities: Entity[], lang = 'en'): Candidate[] {
 
 /** Small posters from English Wikipedia for these article titles (best effort: none on any trouble). */
 async function thumbnails(titles: string[]): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  // Wikipedia takes up to 50 titles a request.
+  for (let i = 0; i < titles.length; i += 50) {
+    for (const [k, v] of await thumbnailsOf(titles.slice(i, i + 50))) map.set(k, v);
+  }
+  return map;
+}
+
+async function thumbnailsOf(titles: string[]): Promise<Map<string, string>> {
   const map = new Map<string, string>();
   if (!titles.length) return map;
   try {
@@ -682,4 +695,103 @@ export async function fetchMovie(qid: string, region?: string): Promise<MovieDet
     if (summary) details.posterUrl = posterFromSummary(summary);
   }
   return details;
+}
+
+// ---- people ----------------------------------------------------------------------------------
+
+/** What someone did on a film: directed, wrote, or acted in it (voice roles included). */
+export type CreditRole = 'director' | 'writer' | 'cast';
+export const CREDIT_ROLES: CreditRole[] = ['director', 'writer', 'cast'];
+
+/** Search terms for films where this person had this role. */
+const ROLE_TERMS: Record<CreditRole, (qid: string) => string> = {
+  director: (q) => `haswbstatement:P57=${q}`,
+  writer: (q) => `haswbstatement:P58=${q}`,
+  cast: (q) => `haswbstatement:P161=${q}|P725=${q}`,
+};
+
+export interface PersonCredit extends Candidate {
+  roles: CreditRole[];
+}
+
+export interface Filmography {
+  /** Newest first; undated ones last. */
+  credits: PersonCredit[];
+  /** True when a role had more films than were fetched (the best-known come first). */
+  more: boolean;
+}
+
+/** Films in this role, the best-known first (Wikidata search ranks by how much is linked to them). */
+async function roleSearch(role: CreditRole, qid: string, limit: number): Promise<{ ids: string[]; total: number }> {
+  const data = await wikidata({
+    action: 'query',
+    list: 'search',
+    srsearch: `${ROLE_TERMS[role](qid)} ${FILM_FILTER}`,
+    srnamespace: '0',
+    srlimit: String(limit),
+    srprop: '',
+    srinfo: 'totalhits',
+  });
+  const ids = ((data.query?.search ?? []) as { title: string }[]).map((r) => r.title).filter((t) => /^Q\d+$/.test(t));
+  const total = Number(data.query?.searchinfo?.totalhits);
+  return { ids, total: Number.isFinite(total) ? total : ids.length };
+}
+
+/** Newest first, then by title; films without a year go last. */
+export function newestFirst<T extends { year?: number; title: string }>(list: T[]): T[] {
+  return [...list].sort((a, b) => (b.year ?? -1) - (a.year ?? -1) || collator.compare(a.title, b.title));
+}
+
+/** The films a person directed, wrote or acted in, from Wikidata, with small posters. */
+export async function fetchFilmography(qid: string, limit = 50): Promise<Filmography> {
+  if (!/^Q\d+$/.test(qid)) return { credits: [], more: false };
+  const found = await Promise.all(CREDIT_ROLES.map((role) => roleSearch(role, qid, limit)));
+  const roles = new Map<string, CreditRole[]>();
+  let more = false;
+  found.forEach(({ ids, total }, i) => {
+    if (total > ids.length) more = true;
+    for (const id of ids) roles.set(id, [...(roles.get(id) ?? []), CREDIT_ROLES[i]]);
+  });
+  const credits = (await describe([...roles.keys()], 'en')).map((c) => ({ ...c, roles: roles.get(c.wikidataId) ?? [] }));
+  return { credits: newestFirst(credits), more };
+}
+
+export interface PersonInfo {
+  /** Wikidata's one line, such as "Japanese film director (born 1941)". */
+  description?: string;
+  wikipediaUrl?: string;
+  /** The first paragraph of their English Wikipedia article (CC BY-SA: show the credit). */
+  extract?: string;
+  /** The picture at the top of that article. */
+  photo?: string;
+}
+
+/** The picture at the top of a person's article: a Wikimedia link without tracking parameters. */
+export function photoFromSummary(summary: WikiSummary | undefined): string | undefined {
+  const src = summary?.thumbnail?.source ?? summary?.originalimage?.source;
+  if (!src) return undefined;
+  try {
+    const u = new URL(src);
+    if (u.protocol !== 'https:' || u.hostname !== 'upload.wikimedia.org') return undefined;
+    u.search = '';
+    return u.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+/** A short description, bio and photo of a person (best effort: what can't be had is left out). */
+export async function fetchPersonInfo(qid: string): Promise<PersonInfo> {
+  if (!/^Q\d+$/.test(qid)) return {};
+  const [person] = await getEntities([qid], 'descriptions|sitelinks', { sitefilter: 'enwiki', languages: 'en' });
+  if (!person) return {};
+  const info: PersonInfo = { description: person.descriptions?.en?.value };
+  const title = person.sitelinks?.enwiki?.title;
+  if (title) {
+    info.wikipediaUrl = wikipediaUrl('en', title);
+    const summary = await wikipediaSummary(info.wikipediaUrl).catch(() => undefined);
+    if (summary?.extract?.trim()) info.extract = summary.extract.trim();
+    info.photo = photoFromSummary(summary);
+  }
+  return info;
 }

@@ -11,7 +11,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import AddAs from '../components/AddAs.svelte';
   import Icon from '../components/Icon.svelte';
   import Poster from '../components/Poster.svelte';
@@ -57,6 +57,23 @@
     last = { query, results, message, keep };
   }
 
+  // Opened from a person's page (#/add?wd=Q…&title=…&year=…): straight to that movie's details.
+  const wanted = $derived(router.route.query.get('wd') ?? '');
+  let fromPerson = $state(false);
+  $effect(() => {
+    const wd = wanted;
+    if (!/^Q\d+$/.test(wd)) return;
+    untrack(() => {
+      const q = router.route.query;
+      const year = Number(q.get('year')) || undefined;
+      results = [];
+      message = '';
+      keep = {};
+      fromPerson = true;
+      void choose({ wikidataId: wd, title: q.get('title') ?? '', year });
+    });
+  });
+
   async function search(e?: Event) {
     e?.preventDefault();
     const q = query.trim();
@@ -71,6 +88,10 @@
     keep = {};
     chosen = null;
     details = null;
+    if (fromPerson) {
+      fromPerson = false;
+      router.setQuery({ wd: undefined, title: undefined, year: undefined });
+    }
     try {
       const ref = parseLink(q);
       if (ref) {
@@ -203,6 +224,10 @@
       {#if results.length > 1}
         <button type="button" class="btn ghost small back" onclick={backToResults}>
           <Icon name="back" size={18} /> Back to results
+        </button>
+      {:else if fromPerson}
+        <button type="button" class="btn ghost small back" onclick={() => router.back('/add')}>
+          <Icon name="back" size={18} /> Back
         </button>
       {/if}
       <div class="top">

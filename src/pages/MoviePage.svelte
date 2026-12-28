@@ -20,12 +20,7 @@
 
   const movie = $derived(library.movie(id));
   const person = (pid: string) => library.peopleById.get(pid);
-  const peopleNames = (ids: string[]) =>
-    ids
-      .map(person)
-      .filter((p) => !!p)
-      .map((p) => p!.name)
-      .join(', ');
+  const peopleOf = (ids: string[]) => ids.map(person).filter((p) => !!p).map((p) => p!);
   const collection = $derived(movie?.collectionId ? library.collectionsById.get(movie.collectionId) : undefined);
   const genres = $derived((movie?.genreIds ?? []).map((g) => library.genresById.get(g)).filter((g) => !!g));
 
@@ -139,6 +134,11 @@
   }
 </script>
 
+<!-- People's names, each a link to their page. -->
+{#snippet names(ids: string[])}
+  {#each peopleOf(ids) as p, i (p.id)}{i ? ', ' : ''}<a href="#/person/{p.id}">{p.name}</a>{/each}
+{/snippet}
+
 {#if !movie}
   <h1>Movie not found</h1>
   <p>It may have been deleted, maybe on another device. <a href="#/library">Go to the library</a></p>
@@ -153,7 +153,7 @@
         {/if}
         {#if movie.titleReading}<p class="flat small muted">{movie.titleReading}</p>{/if}
         {#if facts}<p class="flat small muted">{facts}</p>{/if}
-        {#if movie.directorIds.length}<p class="flat small">Directed by {peopleNames(movie.directorIds)}</p>{/if}
+        {#if peopleOf(movie.directorIds).length}<p class="flat small">Directed by {@render names(movie.directorIds)}</p>{/if}
         {#if genres.length}
           <p class="flat chips">{#each genres as g (g!.id)}<span class="chip">{g!.name}</span>{/each}</p>
         {/if}
@@ -276,9 +276,11 @@
             {@const p = person(c.personId)}
             {#if p}
               <li>
-                <span>{p.name}</span>
-                {#if p.altNames[0]}<span class="small muted">{p.altNames[0]}</span>{/if}
-                {#if c.character}<span class="small muted">as {c.character}</span>{/if}
+                <a class="person" href="#/person/{p.id}">
+                  <span class="name">{p.name}</span>
+                  {#if p.altNames[0]}<span class="small muted">{p.altNames[0]}</span>{/if}
+                  {#if c.character}<span class="small muted">as {c.character}</span>{/if}
+                </a>
               </li>
             {/if}
           {/each}
@@ -290,8 +292,8 @@
       <section class="stack tight" aria-labelledby="crew-h">
         <h2 id="crew-h">Crew</h2>
         <dl class="crew">
-          {#if movie.directorIds.length}<dt>Directed by</dt><dd>{peopleNames(movie.directorIds)}</dd>{/if}
-          {#if movie.writerIds.length}<dt>Written by</dt><dd>{peopleNames(movie.writerIds)}</dd>{/if}
+          {#if peopleOf(movie.directorIds).length}<dt>Directed by</dt><dd>{@render names(movie.directorIds)}</dd>{/if}
+          {#if peopleOf(movie.writerIds).length}<dt>Written by</dt><dd>{@render names(movie.writerIds)}</dd>{/if}
           {#if movie.languages.length}<dt>Languages</dt><dd>{movie.languages.map(languageName).join(', ')}</dd>{/if}
           {#if collection}
             <dt>Series</dt>
@@ -485,9 +487,24 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   }
 
-  .people li {
+  /* Each name opens the person's page; the whole entry is the link, at least 44 px tall. */
+  .person {
     display: flex;
     flex-direction: column;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.2rem 0;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .person .name {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .person:hover .name {
+    text-decoration: underline;
   }
 
   .crew {

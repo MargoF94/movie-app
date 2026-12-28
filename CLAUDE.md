@@ -43,14 +43,15 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | `src/lib/upgrade.ts` | Steps that bring old records up to date (safe twice, keep unknown fields, keep updatedAt) |
 | `src/lib/viewings.ts` | Statuses: `movieStatus` (worked out, never stored) and `transition` (every change between statuses → records to save, with `fields` for the viewing's details); `isWatching`/`isStopped`/`isFinished` (also read viewings from before schema 3), `activeViewing`, rewatches, minutes watched. Details: `DETAIL_KEYS`, `detailsOf`, `withDetails`, `editViewing` (the sheet's result), `ratingAfter` (the movie's rating follows a new rating on the latest viewing), `suggestions`, `FORMATS`/`splitFormat`/`joinFormat` |
 | `src/lib/backup.ts`, `csv.ts` | Backup JSON, import preview, movies/viewings CSV (BOM, formula guard) |
-| `src/lib/wikidata.ts` | Movie details without a key: search (`searchMovies`), links (`parseLink`/`lookupLink`), one movie (`fetchMovie` → `parseMovie`), Wikipedia summary and poster. Statement ranks: deprecated skipped, preferred first |
+| `src/lib/wikidata.ts` | Movie details without a key: search (`searchMovies`), links (`parseLink`/`lookupLink`), one movie (`fetchMovie` → `parseMovie`), Wikipedia summary and poster; people: `fetchFilmography` (one search per role: P57, P58, P161\|P725), `fetchPersonInfo` (description, bio, photo). Statement ranks: deprecated skipped, preferred first |
 | `src/lib/adding.ts` | Details or the type-in form → records (`recordsFromDetails`, `recordsFromForm`), `findDuplicate`, people by `wd-Q…` id or name |
+| `src/lib/people.ts` | A person's movies in the library by role (`creditsByRole`, newest first) and `personStats` (movies, watched, my average) |
 | `src/lib/genres.ts` | The usual genres (fixed ids `g-…`) and `genresFromLabel()` for Wikidata's many genre labels |
 | `src/lib/constants.ts` | Countries and languages: names ↔ codes (`countryCode`, `languageCode`, old countries like SU); `STATUSES` with labels and icons |
 | `src/lib/markdown.ts`, `placeholder.ts` | Markdown → clean HTML (spoilers); drawn-poster colour and title size |
 | `src/lib/appUpdate.ts` | Service worker registration, update checks, reload at a quiet moment |
 | `src/App.svelte` | Shell: tabs / side menu, top bar, routes, toasts (each can carry several buttons: `toasts.show(text, kind, ms, [actions])`), theme, spoiler reveal |
-| `src/pages/` | `Home` (Currently watching, counts), `Add` (search, link, preview), `MovieForm` (type in / edit details, poster), `MoviePage` (your rating, favourite, Log a viewing, status, Your viewings, review, notes), `Library` (a tab per status, simple grid for now), `Settings` |
+| `src/pages/` | `Home` (Currently watching, counts), `Add` (search, link, preview), `MovieForm` (type in / edit details, poster), `MoviePage` (your rating, favourite, Log a viewing, status, Your viewings, review, notes; names link to people), `PersonPage` (`#/person/<id>`: movies by role, counts, average; bio, photo and other movies from Wikidata), `Library` (a tab per status, simple grid for now), `Settings` |
 | `src/components/` | `Modal` (native dialog), `Poster` (picture or drawn), `StatusMenu` (as Reading Log's), `ViewingDialog` (which day, how far, rating that day, where, who with, format, note; edits a viewing), `StarRating` (Reading Log's half stars; `ratingText`), `TextDialog` (review / notes: Write, Preview, Has spoilers), `AddAs` (add with a status), `SyncBadge`, `ManageNames`, `Icon`, `ComingSoon` |
 
 ## Invariants (don't regress)
@@ -82,6 +83,8 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
   the overview drops it. People, series and genres from Wikidata get fixed ids (`wd-Q…`, `g-…`) so two devices
   adding the same movie make the same records.
 - Wikimedia pictures load with `crossorigin="anonymous"` so the service worker can cache them (`wikimedia-images`).
+- What's fetched for a person page (bio, photo, other movies) is never written to the library: viewing a page
+  must not cause a sync. Roles come from the movies, never stored on the person.
 - Avoid regex lookbehind and other very new syntax: older iPhones fail to load the whole module.
 - Touch targets ≥ 44 px, every control labelled, text contrast ≥ 4.5:1 in both themes (browser checks test
   the first two). Dark colours are defined for both `prefers-color-scheme: dark` and `[data-theme=dark]`.

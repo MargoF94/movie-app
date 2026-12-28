@@ -1,43 +1,16 @@
 // Browser checks for adding movies, with a pretend Wikidata and Wikipedia answering from made-up
 // movies (tests/fixtures/wikidata.ts). Nothing real is contacted.
 import { expect, test, type Page } from '@playwright/test';
-import { ORBIT_SUMMARY, wikiAnswer, type FakeWiki } from '../fixtures/wikidata';
-import { smallTargets, watchErrors } from './helpers';
+import { ORBIT_SUMMARY, type FakeWiki } from '../fixtures/wikidata';
+import { fakeWiki as fakeWikiWith, smallTargets, watchErrors } from './helpers';
 
-const POSTER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="385" viewBox="0 0 260 385">
-  <rect width="260" height="385" fill="#2d3f5c"/><circle cx="130" cy="150" r="70" fill="#d9a441"/>
-  <text x="130" y="320" fill="#fff" font-family="sans-serif" font-size="26" text-anchor="middle">ORBIT</text></svg>`;
+const fakeWiki = (page: Page, f: FakeWiki | 'busy' = WIKI) => fakeWikiWith(page, f);
 
 const WIKI: FakeWiki = {
   search: (q) => (/orbit/i.test(q) ? ['Q900001', 'Q900011', 'Q900012'] : q.includes('P345=tt9000001') ? ['Q900001'] : []),
   thumbs: { 'Orbit (1997 film)': 'https://upload.wikimedia.org/wikipedia/en/thumb/x/xx/Orbit.jpg/120px-Orbit.jpg' },
   summaries: { 'en.wikipedia.org:Orbit_Station_(film)': ORBIT_SUMMARY },
 };
-
-/** Answers Wikidata, Wikipedia and Wikimedia's pictures; notes anything else the page asks for. */
-async function fakeWiki(page: Page, f: FakeWiki | 'busy' = WIKI) {
-  const seen = { requests: [] as string[], withCredentials: [] as string[], elsewhere: [] as string[] };
-  page.on('request', (r) => {
-    const url = new URL(r.url());
-    if (url.hostname === 'localhost') return;
-    seen.requests.push(r.url());
-    if (r.headers()['authorization'] || r.headers()['cookie']) seen.withCredentials.push(r.url());
-    if (!['www.wikidata.org', 'en.wikipedia.org', 'upload.wikimedia.org'].includes(url.hostname)) seen.elsewhere.push(r.url());
-  });
-  const cors = { 'access-control-allow-origin': '*' };
-  for (const host of ['www.wikidata.org', 'en.wikipedia.org']) {
-    await page.route(`https://${host}/**`, (route) => {
-      // Wikimedia's "too many requests" answer has no CORS header, so the browser sees a failed request.
-      if (f === 'busy') return route.fulfill({ status: 429, body: 'Too many requests' });
-      const { status, body } = wikiAnswer(new URL(route.request().url()), f);
-      return route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
-    });
-  }
-  await page.route('https://upload.wikimedia.org/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: cors, body: POSTER_SVG }),
-  );
-  return seen;
-}
 
 async function searchFor(page: Page, text: string) {
   await page.getByLabel('Title or link').fill(text);
