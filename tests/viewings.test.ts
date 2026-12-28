@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { Movie, Viewing } from '../src/lib/types';
-import { activeViewing, minutesWatched, movieStatus, rewatchIds, sortViewings, transition } from '../src/lib/viewings';
+import {
+  activeViewing,
+  detailsOf,
+  editViewing,
+  minutesWatched,
+  movieStatus,
+  ratingAfter,
+  rewatchIds,
+  joinFormat,
+  sortViewings,
+  splitFormat,
+  suggestions,
+  transition,
+  withDetails,
+} from '../src/lib/viewings';
 import { movie, T0, viewing } from './helpers';
 
 const LATER = '2026-06-01T10:00:00.000Z';
@@ -177,5 +191,86 @@ describe('minutes watched', () => {
     // Still watching: as far as I've got; stopped without saying where: nothing.
     expect(minutesWatched(viewing('a', 'm', { outcome: 'watching', stoppedAtMinutes: 30 }), m)).toBe(30);
     expect(minutesWatched(viewing('a', 'm', { outcome: 'stopped' }), m)).toBe(0);
+  });
+});
+
+describe('a viewing’s details', () => {
+  const v = viewing('a', 'm', { date: '2026-12-20', place: 'cinema', venue: 'Odeon', with: 'Anna', format: 'IMAX', rating: 4, note: 'Loud', extra: 'kept' } as never);
+
+  it('are read, replaced and cleared, keeping fields this version doesn’t know', () => {
+    expect(detailsOf(v)).toEqual({ place: 'cinema', venue: 'Odeon', with: 'Anna', format: 'IMAX', rating: 4, note: 'Loud' });
+    const next = withDetails(v, { place: 'streaming', service: 'Netflix', rating: 3.5 });
+    expect(next).toMatchObject({ id: 'a', date: '2026-12-20', place: 'streaming', service: 'Netflix', rating: 3.5, extra: 'kept' });
+    for (const gone of ['venue', 'with', 'format', 'note']) expect(next).not.toHaveProperty(gone);
+  });
+
+  it('change with an edit, minutes only when not finished', () => {
+    const stopped = editViewing(v, { outcome: 'stopped', date: undefined, minutes: 50, details: { rating: 2 } });
+    expect(stopped).toMatchObject({ outcome: 'stopped', stoppedAtMinutes: 50, rating: 2, extra: 'kept' });
+    expect(stopped).not.toHaveProperty('date');
+    expect(stopped).not.toHaveProperty('place');
+    const finished = editViewing({ ...stopped }, { date: '2026-12-21', minutes: 50, details: {} });
+    expect(finished).not.toHaveProperty('outcome');
+    expect(finished).not.toHaveProperty('stoppedAtMinutes');
+    expect(finished.date).toBe('2026-12-21');
+  });
+});
+
+describe('the movie’s rating', () => {
+  const older = viewing('old', 'm', { date: '2025-01-01', rating: 3 });
+  const latest = viewing('new', 'm', { date: '2026-12-01', rating: 4 });
+  const m = movie('m', { rating: 4.5 });
+
+  it('follows a rating newly given to the latest viewing', () => {
+    expect(ratingAfter(m, [older, latest], { ...latest, rating: 2.5 }, latest)).toBe(2.5);
+    const fresh = viewing('today', 'm', { date: '2026-12-22', rating: 5 });
+    expect(ratingAfter(m, [older, latest], fresh)).toBe(5);
+  });
+
+  it('stays when an older viewing is rated, a rating is unchanged or cleared', () => {
+    expect(ratingAfter(m, [older, latest], { ...older, rating: 1 }, older)).toBe(4.5);
+    // Changing the movie's rating later isn't undone by editing the viewing for something else.
+    expect(ratingAfter(m, [older, latest], { ...latest, note: 'x' }, latest)).toBe(4.5);
+    const { rating: _, ...unrated } = latest;
+    expect(ratingAfter(m, [older, latest], unrated as never, latest)).toBe(4.5);
+  });
+
+  it('is set when logging with a rating, and the details go on the viewing', () => {
+    const c = transition(movie('m', { watchlistAt: T0 }), [], 'watched', { date: '2026-12-22', fields: { place: 'cinema', venue: 'Odeon', rating: 4 } }, NOW);
+    expect(c.upsert[0]).toMatchObject({ date: '2026-12-22', place: 'cinema', venue: 'Odeon', rating: 4 });
+    expect(c.movie).toMatchObject({ rating: 4 });
+    expect(c.movie).not.toHaveProperty('watchlistAt');
+    // A day before the latest viewing: the movie keeps its rating.
+    const past = transition(m, [latest], 'watched', { date: '2020-05-01', fields: { rating: 1 } }, NOW);
+    expect(past.movie).toBeUndefined();
+    expect(past.upsert[0].rating).toBe(1);
+  });
+
+  it('finishing keeps the viewing’s details unless new ones are given', () => {
+    const active = viewing('a', 'm', { outcome: 'watching', place: 'tv', with: 'Ivan' });
+    expect(transition(movie('m'), [active], 'watched', { date: '2026-12-22' }, NOW).upsert[0]).toMatchObject({ place: 'tv', with: 'Ivan' });
+    const replaced = transition(movie('m'), [active], 'watched', { date: '2026-12-22', fields: { place: 'disc' } }, NOW).upsert[0];
+    expect(replaced.place).toBe('disc');
+    expect(replaced).not.toHaveProperty('with');
+  });
+});
+
+describe('filling in the viewing sheet', () => {
+  it('suggests earlier answers once each, the most recently used first', () => {
+    const vs = [
+      viewing('a', 'm', { service: 'Netflix', updatedAt: '2026-01-01T00:00:00.000Z' }),
+      viewing('b', 'm', { service: 'MUBI', updatedAt: '2026-03-01T00:00:00.000Z' }),
+      viewing('c', 'm', { service: ' netflix ', updatedAt: '2026-02-01T00:00:00.000Z' }),
+      viewing('d', 'm', { service: 'Gone', updatedAt: '2026-04-01T00:00:00.000Z', deleted: true }),
+    ];
+    expect(suggestions(vs, 'service')).toEqual(['MUBI', 'netflix']);
+    expect(suggestions(vs, 'with')).toEqual([]);
+  });
+
+  it('splits a format into buttons and other text, and joins it back', () => {
+    expect(splitFormat('subtitled, IMAX, 70 mm')).toEqual({ chosen: ['IMAX', 'Subtitled'], other: '70 mm' });
+    expect(splitFormat(undefined)).toEqual({ chosen: [], other: '' });
+    expect(joinFormat(['Subtitled', 'IMAX'], ' 70 mm, ')).toBe('IMAX, Subtitled, 70 mm');
+    expect(joinFormat([], '  ')).toBeUndefined();
   });
 });

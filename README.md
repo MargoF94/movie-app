@@ -19,7 +19,12 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
 5. **Statuses:** on a movie's page, the status button changes it: Want to watch, Currently watching, Watched,
    Didn't finish (with how far you got), or Watched it again. Every viewing is listed there to edit or delete,
    and the Library has a tab for each status.
-6. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+6. **Logging:** **Log a viewing** on a movie's page logs it for today at your usual place (Settings), in one tap;
+   **Add details** in the message that follows adds where, who with, the format, your rating that day and a note.
+7. **Rating and reviews:** half stars from ½ to 5 (tap a star's left or right half; tap again to clear). The
+   movie's rating is what you think now; each viewing keeps the rating from that day. Reviews and notes take
+   Markdown, with `||spoilers||` hidden until tapped, and a review can be hidden whole. The heart marks a favourite.
+8. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.

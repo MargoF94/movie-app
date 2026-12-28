@@ -5,7 +5,7 @@
   import { toasts } from '../lib/toast.svelte';
   import type { Movie, Status } from '../lib/types';
   import { formatDate, today } from '../lib/util';
-  import type { StatusDetails } from '../lib/viewings';
+  import { activeViewing, type StatusDetails } from '../lib/viewings';
   import Icon from './Icon.svelte';
   import ViewingDialog from './ViewingDialog.svelte';
 
@@ -20,6 +20,7 @@
 
   const status = $derived(library.status(movie.id));
   const watching = $derived(status === 'watching');
+  const active = $derived(activeViewing(library.viewingsOf(movie.id)));
 
   async function openMenu() {
     open = !open;
@@ -59,9 +60,9 @@
 
   async function apply(target: Status, d: StatusDetails) {
     const before = status;
-    const undo = await library.setStatus(movie, target, d);
-    if (!undo) return;
-    toasts.show(message(target, d, before), 'info', undefined, { label: 'Undo', run: () => void undo() });
+    const done = await library.setStatus(movie, target, d);
+    if (!done) return;
+    toasts.show(message(target, d, before), 'info', undefined, { label: 'Undo', run: () => void done.undo() });
   }
 
   function onkeydown(e: KeyboardEvent) {
@@ -136,13 +137,14 @@
   open={asking !== null}
   mode={asking ?? 'watched'}
   finishing={watching}
+  viewing={watching ? active : undefined}
   runtime={movie.runtimeMinutes}
   movieTitle={movie.title}
   onclose={() => (asking = null)}
   onsave={(f) => {
     const target = asking ?? 'watched';
     asking = null;
-    void apply(target, { date: f.date, minutes: f.minutes });
+    void apply(target, { date: f.date, minutes: f.minutes, fields: f.details });
   }}
 />
 

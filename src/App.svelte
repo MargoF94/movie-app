@@ -50,7 +50,11 @@
     if (!el) return;
     if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
-    el.classList.toggle('revealed');
+    // Once shown, screen readers read the words themselves rather than "Spoiler".
+    const shown = el.classList.toggle('revealed');
+    if (shown) el.removeAttribute('aria-label');
+    else el.setAttribute('aria-label', 'Spoiler, activate to reveal');
+    el.setAttribute('aria-expanded', String(shown));
   }
 
   type Nav = { href: string; icon: string; label: string; match: (s: string[]) => boolean };
@@ -148,10 +152,9 @@
   {#each toasts.list as t (t.id)}
     <div class="toast {t.kind}">
       <span>{t.text}</span>
-      {#if t.action}
-        {@const action = t.action}
+      {#each t.actions as action (action.label)}
         <button type="button" class="toast-action" onclick={() => (toasts.dismiss(t.id), action.run())}>{action.label}</button>
-      {/if}
+      {/each}
     </div>
   {/each}
 </div>

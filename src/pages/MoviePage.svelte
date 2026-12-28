@@ -1,19 +1,21 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import Poster from '../components/Poster.svelte';
+  import StarRating, { ratingText } from '../components/StarRating.svelte';
   import StatusMenu from '../components/StatusMenu.svelte';
+  import TextDialog from '../components/TextDialog.svelte';
   import ViewingDialog from '../components/ViewingDialog.svelte';
-  import { countryName, languageName } from '../lib/constants';
+  import { countryName, languageName, PLACE_LABEL } from '../lib/constants';
   import { renderMarkdown } from '../lib/markdown';
   import { router } from '../lib/router.svelte';
   import { library } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import type { Viewing, ViewingOutcome } from '../lib/types';
+  import type { Viewing } from '../lib/types';
   import { formatDate, formatMinutes } from '../lib/util';
-  import { isFinished, isStopped, isWatching, rewatchIds, sortViewings } from '../lib/viewings';
+  import { editViewing, isFinished, isStopped, isWatching, rewatchIds, sortViewings, type ViewingEdit } from '../lib/viewings';
 
-  // A movie's page, simple for now: what was added, with its details to check and edit. Logging
-  // viewings, ratings and reviews come with the next step.
+  // A movie's page: its details, my rating, Log a viewing (one tap) and the status, every
+  // viewing (edit, delete with Undo), my review and notes.
   let { id }: { id: string } = $props();
 
   const movie = $derived(library.movie(id));
@@ -62,16 +64,64 @@
     return `${day}, ${isWatching(v) ? 'up to' : 'stopped at'} ${got} min`;
   }
 
-  async function saveViewing(v: Viewing, f: { outcome?: ViewingOutcome; date?: string; minutes?: number }) {
-    const { outcome: _o, stoppedAtMinutes: _m, date: _d, ...rest } = v;
-    const next: Viewing = {
-      ...rest,
-      ...(f.date ? { date: f.date } : {}),
-      ...(f.outcome ? { outcome: f.outcome } : {}),
-      ...(f.outcome && f.minutes !== undefined ? { stoppedAtMinutes: f.minutes } : {}),
-    };
-    const undo = await library.saveViewing(next);
+  /** “Cinema: Odeon · with Anna · IMAX”. */
+  function details(v: Viewing): string {
+    const name = v.place === 'cinema' ? v.venue : v.place === 'streaming' || v.place === 'tv' ? v.service : undefined;
+    const where = v.place ? `${PLACE_LABEL[v.place] ?? v.place}${name ? `: ${name}` : ''}` : '';
+    return [where, v.with ? `with ${v.with}` : '', v.format ?? ''].filter(Boolean).join(' · ');
+  }
+
+  async function saveViewing(v: Viewing, e: ViewingEdit) {
+    const undo = await library.saveViewing(editViewing(v, e));
     toasts.show('Viewing saved.', 'info', undefined, { label: 'Undo', run: () => void undo() });
+  }
+
+  // ---- one tap: watched today, at the usual place; details can be added after ----
+  const watchingNow = $derived(library.status(id) === 'watching');
+
+  async function logToday() {
+    if (!movie) return;
+    const finishing = watchingNow;
+    const done = await library.logToday(movie);
+    if (!done) return;
+    const loggedId = done.viewing?.id;
+    toasts.show(finishing ? 'Marked as watched today.' : 'Logged for today.', 'info', undefined, [
+      {
+        label: 'Add details',
+        run: () => {
+          const v = library.viewingsOf(id).find((x) => x.id === loggedId);
+          if (v) editingViewing = v;
+        },
+      },
+      { label: 'Undo', run: () => void done.undo() },
+    ]);
+  }
+
+  // ---- my rating, favourite, review and notes ----
+  async function rate(value: number | undefined) {
+    if (!movie) return;
+    const undo = await library.updateMovie(movie, { rating: value });
+    if (value === undefined) toasts.show('Rating cleared.', 'info', undefined, { label: 'Undo', run: () => void undo() });
+  }
+
+  async function toggleFavorite() {
+    if (!movie) return;
+    const on = !movie.favorite;
+    const undo = await library.updateMovie(movie, { favorite: on });
+    toasts.show(on ? 'Added to your favourites.' : 'Taken off your favourites.', 'info', undefined, { label: 'Undo', run: () => void undo() });
+  }
+
+  let writing = $state<null | 'review' | 'notes'>(null);
+  // A review with spoilers stays hidden until asked for, on every movie opened.
+  let spoilersShown = $state<string | null>(null);
+
+  async function saveText(kind: 'review' | 'notes', text: string, spoiler: boolean) {
+    if (!movie) return;
+    const had = kind === 'review' ? movie.review : movie.notes;
+    const undo = await library.updateMovie(movie, kind === 'review' ? { review: text, reviewSpoiler: !!text && spoiler } : { notes: text });
+    const what = kind === 'review' ? 'Review' : 'Notes';
+    const done = text ? `${what} saved.` : had ? `${what} deleted.` : '';
+    if (done) toasts.show(done, 'info', undefined, { label: 'Undo', run: () => void undo() });
   }
 
   async function deleteViewing(v: Viewing) {
@@ -110,10 +160,31 @@
       </div>
     </header>
 
+    <div class="rate">
+      <span class="label" aria-hidden="true">Your rating</span>
+      <div class="rate-row">
+        <StarRating value={movie.rating} size={32} label="Your rating" onchange={rate} />
+        {#if movie.rating}<span class="small muted" aria-hidden="true">{ratingText(movie.rating)}</span>{/if}
+        <button
+          type="button"
+          class="btn icon ghost fav"
+          class:on={movie.favorite}
+          aria-pressed={!!movie.favorite}
+          aria-label="Favourite"
+          title="Favourite"
+          onclick={toggleFavorite}
+        >
+          <Icon name="heart" size={24} filled={!!movie.favorite} />
+        </button>
+      </div>
+    </div>
+
     <div class="row">
+      <button type="button" class="btn primary" onclick={logToday}>
+        <Icon name="checkCircle" size={18} />
+        {watchingNow ? 'Finished it today' : 'Log a viewing'}
+      </button>
       <StatusMenu {movie} />
-      <a class="btn" href="#/movie/{movie.id}/edit"><Icon name="edit" size={18} /> Edit details</a>
-      <button type="button" class="btn ghost danger" onclick={remove}><Icon name="trash" size={18} /> Delete</button>
     </div>
 
     {#if viewings.length}
@@ -128,6 +199,12 @@
               <span class="what">
                 <span>{what(v)}{rewatches.has(v.id) ? ' (rewatch)' : ''}</span>
                 <span class="small muted">{when(v)}</span>
+                {#if v.rating}<StarRating value={v.rating} size={14} />{/if}
+                {#if details(v)}<span class="small">{details(v)}</span>{/if}
+                {#if v.note}
+                  <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
+                  <span class="small prose vnote">{@html renderMarkdown(v.note)}</span>
+                {/if}
               </span>
               <button type="button" class="btn ghost icon" aria-label="Edit viewing: {what(v)}, {when(v)}" onclick={() => (editingViewing = v)}>
                 <Icon name="edit" size={18} />
@@ -141,7 +218,41 @@
       </section>
     {/if}
 
-    <p class="card small muted soon">Ratings, reviews, and where and with whom you watched come in the next update.</p>
+    <section class="stack tight" aria-labelledby="review-h">
+      <div class="head">
+        <h2 id="review-h">Your review</h2>
+        {#if movie.review}
+          <button type="button" class="btn ghost small" onclick={() => (writing = 'review')}><Icon name="edit" size={16} /> Edit review</button>
+        {/if}
+      </div>
+      {#if !movie.review}
+        <p class="flat"><button type="button" class="btn" onclick={() => (writing = 'review')}><Icon name="edit" size={18} /> Write a review</button></p>
+      {:else if movie.reviewSpoiler && spoilersShown !== movie.id}
+        <p class="flat hidden-review">
+          <span class="small muted">This review has spoilers.</span>
+          <button type="button" class="btn small" onclick={() => (spoilersShown = movie!.id)}>Show review</button>
+        </p>
+      {:else}
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
+        <div class="prose">{@html renderMarkdown(movie.review)}</div>
+      {/if}
+    </section>
+
+    <section class="stack tight" aria-labelledby="notes-h">
+      <div class="head">
+        <h2 id="notes-h">Notes</h2>
+        <button type="button" class="btn ghost small" onclick={() => (writing = 'notes')}>
+          <Icon name={movie.notes ? 'edit' : 'plus'} size={16} />
+          {movie.notes ? 'Edit notes' : 'Add notes'}
+        </button>
+      </div>
+      {#if movie.notes}
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
+        <div class="prose">{@html renderMarkdown(movie.notes)}</div>
+      {:else}
+        <p class="flat small muted">Private notes, just for you: where you heard of it, what to look out for.</p>
+      {/if}
+    </section>
 
     {#if movie.overview}
       <section class="stack tight" aria-labelledby="about-h">
@@ -200,7 +311,26 @@
         </p>
       </section>
     {/if}
+
+    <div class="row manage">
+      <a class="btn" href="#/movie/{movie.id}/edit"><Icon name="edit" size={18} /> Edit details</a>
+      <button type="button" class="btn ghost danger" onclick={remove}><Icon name="trash" size={18} /> Delete movie</button>
+    </div>
   </article>
+
+  <TextDialog
+    open={writing !== null}
+    title={writing === 'notes' ? 'Notes' : 'Your review'}
+    label={writing === 'notes' ? 'Notes' : 'Review'}
+    value={(writing === 'notes' ? movie.notes : movie.review) ?? ''}
+    spoiler={writing === 'review' ? !!movie.reviewSpoiler : undefined}
+    onclose={() => (writing = null)}
+    onsave={(text, spoiler) => {
+      const kind = writing;
+      writing = null;
+      if (kind) void saveText(kind, text, spoiler);
+    }}
+  />
 
   <ViewingDialog
     open={editingViewing !== null}
@@ -252,8 +382,49 @@
     margin: 0;
   }
 
-  .soon {
-    margin: 0;
+  .rate {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .rate-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .fav {
+    margin-left: auto;
+    color: var(--text-2);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .hidden-review {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .fav.on {
+    color: var(--danger);
+  }
+
+  .manage {
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+  }
+
+  .vnote :global(p) {
+    margin: 0.15rem 0;
   }
 
   .viewings {
@@ -267,26 +438,33 @@
 
   .viewings li {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.6rem;
     padding: 0.3rem 0;
     border-bottom: 1px solid var(--border);
   }
 
+  /* In line with the first line of text; the buttons are 44 px tall. */
   .vicon {
     color: var(--text-2);
     display: flex;
+    padding-top: 0.6rem;
   }
+
 
   .vicon.ok {
     color: var(--ok);
   }
 
   .what {
+    padding: 0.55rem 0 0.4rem;
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
     flex: 1;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .tight {

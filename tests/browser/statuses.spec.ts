@@ -30,7 +30,7 @@ test('the library has a tab for each status, with counts', async ({ page }, info
   // All shows each movie's status.
   await expect(page.getByRole('link', { name: /The Cartographer’s Dog/ })).toContainText('Didn’t finish');
   await expect(page.getByRole('link', { name: /Night Market Detectives/ })).toContainText('Want to watch');
-  await smallTargets(page);
+  expect(await smallTargets(page)).toEqual([]);
   await page.screenshot({ path: info.outputPath('library-all.png') });
 
   await tabs.getByRole('button', { name: 'Watched, 5' }).click();
@@ -69,7 +69,7 @@ test('changes a status from its menu, with Undo, and keeps every viewing', async
   await expect(menu.getByRole('menuitemradio', { name: /Want to watch/ })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitemradio', { name: /Currently watching/ })).toBeFocused();
-  await smallTargets(page);
+  expect(await smallTargets(page)).toEqual([]);
   await page.screenshot({ path: info.outputPath('status-menu.png') });
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
@@ -96,7 +96,7 @@ test('changes a status from its menu, with Undo, and keeps every viewing', async
   const now = page.getByRole('region', { name: 'Currently watching' });
   await expect(now.getByRole('link', { name: /Night Market Detectives/ })).toContainText(new RegExp(`Since ${today.shown}$`));
   await expect(page.locator('.counts')).toContainText('1 currently watching');
-  await smallTargets(page);
+  expect(await smallTargets(page)).toEqual([]);
   await page.screenshot({ path: info.outputPath('home-watching.png') });
   await now.getByRole('link', { name: /Night Market Detectives/ }).click();
 
@@ -129,7 +129,7 @@ test('changes a status from its menu, with Undo, and keeps every viewing', async
   await menu.getByRole('menuitemradio', { name: /Didn’t finish/ }).click();
   const stop = page.getByRole('dialog', { name: 'Didn’t finish' });
   await stop.getByLabel('How far did you get? (minutes, optional)').fill('50');
-  await smallTargets(page);
+  expect(await smallTargets(page)).toEqual([]);
   await page.screenshot({ path: info.outputPath('stopped-dialog.png') });
   await stop.getByRole('button', { name: 'Save' }).click();
   await expect(toast(page, 'Marked as didn’t finish, at 50 min.')).toBeVisible();
@@ -149,7 +149,8 @@ test('changes a status from its menu, with Undo, and keeps every viewing', async
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(toast(page, 'Viewing saved.')).toBeVisible();
   await expect(main.getByRole('button', { name: 'Status: Watched' })).toBeVisible();
-  await expect(viewings.getByRole('listitem').last()).toContainText(/^\s*Watched\s*Day not known\s*$/);
+  // It keeps where it was watched (the usual place, Streaming, filled in when it was logged).
+  await expect(viewings.getByRole('listitem').last()).toContainText(/^\s*Watched\s*Day not known\s*Streaming\s*$/);
 
   // Delete one, then Undo.
   await viewings.getByRole('button', { name: 'Delete viewing: Watched, Day not known' }).click();

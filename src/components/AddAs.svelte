@@ -48,7 +48,7 @@
   onclose={() => (asking = false)}
   onsave={(f) => {
     asking = false;
-    onadd('watched', { date: f.date });
+    onadd('watched', { date: f.date, fields: f.details });
   }}
 />
 

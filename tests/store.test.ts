@@ -4,7 +4,7 @@ import { db, loadAll, saveRecords } from '../src/lib/db';
 import { library } from '../src/lib/store.svelte';
 import { emptyCollections } from '../src/lib/merge';
 import type { Movie } from '../src/lib/types';
-import { movie, named, T0 } from './helpers';
+import { movie, named, T0, viewing } from './helpers';
 
 beforeEach(async () => {
   for (const t of db.tables) await t.clear();
@@ -164,10 +164,10 @@ describe('statuses', () => {
     expect(library.viewingsOf('m1')).toHaveLength(1);
     expect(library.viewingsOf('m1')[0]).not.toHaveProperty('outcome');
 
-    await undoFinish!();
+    await undoFinish!.undo();
     expect(library.status('m1')).toBe('watching');
     expect(library.viewingsOf('m1')[0].date).toBe('2026-12-20');
-    await undoStart!();
+    await undoStart!.undo();
     expect(library.status('m1')).toBe('want');
     expect(library.viewingsOf('m1')).toHaveLength(0);
     // The started viewing stays as a deletion marker, so the Undo reaches other devices.
@@ -189,5 +189,47 @@ describe('statuses', () => {
     expect(library.status('m1')).toBe('none');
     await undoDelete();
     expect(library.status('m1')).toBe('watched');
+  });
+});
+
+describe('logging and rating', () => {
+  it('logs a viewing in one tap, at the usual place, with Undo', async () => {
+    await library.saveSettings({ place: 'cinema' });
+    await library.put('movies', [movie('m1', { watchlistAt: T0 })]);
+    const done = await library.logToday(library.movie('m1')!);
+    expect(done!.viewing).toMatchObject({ movieId: 'm1', place: 'cinema' });
+    expect(library.status('m1')).toBe('watched');
+    await done!.undo();
+    expect(library.status('m1')).toBe('want');
+  });
+
+  it('finishing a movie in progress keeps where it was watched', async () => {
+    await library.saveSettings({ place: 'cinema' });
+    await library.put('movies', [movie('m1')]);
+    await library.put('viewings', [viewing('a', 'm1', { outcome: 'watching', place: 'tv' })]);
+    const done = await library.logToday(library.movie('m1')!);
+    expect(done!.viewing).toMatchObject({ id: 'a', place: 'tv' });
+    expect(done!.viewing).not.toHaveProperty('outcome');
+  });
+
+  it('a new rating on the latest viewing rates the movie, and Undo puts both back', async () => {
+    await library.put('movies', [movie('m1', { rating: 3 })]);
+    await library.put('viewings', [viewing('a', 'm1', { date: '2026-12-01' })]);
+    const undo = await library.saveViewing({ ...library.viewingsOf('m1')[0], rating: 4.5 });
+    expect(library.movie('m1')!.rating).toBe(4.5);
+    await undo();
+    expect(library.movie('m1')!.rating).toBe(3);
+    expect(library.viewingsOf('m1')[0]).not.toHaveProperty('rating');
+  });
+
+  it('changes and clears a movie’s own fields, with Undo', async () => {
+    await library.put('movies', [movie('m1', { rating: 3, favorite: true, review: 'Good', reviewSpoiler: true })]);
+    const undo = await library.updateMovie(library.movie('m1')!, { rating: undefined, favorite: false, review: '', reviewSpoiler: false, notes: 'Seen with Anna' });
+    const m = library.movie('m1')!;
+    for (const gone of ['rating', 'favorite', 'review', 'reviewSpoiler']) expect(m).not.toHaveProperty(gone);
+    expect(m.notes).toBe('Seen with Anna');
+    await undo();
+    expect(library.movie('m1')).toMatchObject({ rating: 3, favorite: true, review: 'Good', reviewSpoiler: true });
+    expect(library.movie('m1')).not.toHaveProperty('notes');
   });
 });

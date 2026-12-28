@@ -97,7 +97,7 @@ test('finds a movie by title, adds it, and knows it’s in the library', async (
   await preview.getByRole('group', { name: 'Add as' }).getByRole('button', { name: 'Watched' }).click();
   const when = page.getByRole('dialog', { name: 'When did you watch it?' });
   await expect(when.getByRole('radio', { name: 'Today' })).toBeChecked();
-  await smallTargets(page);
+  expect(await smallTargets(page)).toEqual([]);
   await page.screenshot({ path: info.outputPath('add-when.png') });
   await when.getByRole('radio', { name: 'Yesterday' }).check();
   await when.getByRole('button', { name: 'Save' }).click();
@@ -261,7 +261,7 @@ test('types a movie in with a picture, edits it, and deletes it with Undo', asyn
   await expect(main).toContainText('2012 · 1 h 35 min · Japan');
 
   page.once('dialog', (d) => void d.accept());
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete movie' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
   await expect(page.getByText('No movies yet.')).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();

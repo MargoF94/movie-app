@@ -199,9 +199,9 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
   above), runtime units, release date by country, duplicates and placeholders; browser checks for searching
   (answered by the test), adding, typing in and posters.
 
-### Phase 3: Logging, the rest (plan, Dec 23, 2026; to approve)
+### Phase 3: Logging, the rest (plan, Dec 23, 2026; step 1 approved and built Dec 28, 2026)
 
-**Step 1: logging a viewing, ratings, reviews**
+**Step 1: logging a viewing, ratings, reviews (built Dec 28, 2026)**
 - **Log a viewing** on the movie page: one tap logs it for today at your usual place (Settings), then a message
   with **Add details** and Undo. Watched and "Watched it again…" in the status menu open the same sheet.
 - **The viewing sheet** (today's "When did you watch it?" grows): the day, then all optional: where (cinema,
@@ -213,6 +213,26 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
 - **Review** in Markdown with Write / Preview, `||spoilers||` hidden until tapped, and "Has spoilers" to hide
   the whole review behind a tap. **Favourite** (a heart) and private **notes**.
 - **Your viewings** shows where, who with, format, rating and note.
+- As built:
+  - The one-tap log finishes a viewing in progress instead ("Finished it today"), keeping where it was watched.
+  - The sheet is filled with the usual place for a new viewing, and with the viewing's own details otherwise.
+    It fills itself only when it opens, so a sync arriving meanwhile can't wipe what's being typed.
+  - No rating while still watching. Clearing the movie's rating has Undo; so does every other change.
+  - The rating rule (`ratingAfter` in viewings.ts): a rating newly given to the latest viewing becomes the movie's.
+    Rating an older viewing, or editing a viewing for something else, leaves the movie's rating alone.
+  - Format stays one text field, as in the data model: the buttons and "Other format" are joined ("IMAX, Subtitled").
+  - Suggestions for service, cinema and who with come from earlier viewings, the most recently used first.
+  - The favourite heart sits beside the stars; Edit details and Delete movie moved to the bottom of the page.
+  - Asked for at the same time (Dec 28): people's names become links to a page with their movies. Built as its
+    own step next, see "People pages" below.
+
+**People pages (asked for Dec 28, 2026; next)**
+- Every actor, director and writer name on a movie page links to `#/person/<id>`.
+- The person page: name (and other scripts), their movies in my library by role (directed, wrote, acted in), with
+  counts and my average rating; then their other movies from Wikidata, to open and add (searches by role:
+  `haswbstatement:P57=…` director, `P58` writer, `P161` cast, `P725` voice), and a photo and short bio from
+  Wikipedia when there is one.
+- People in the brief's phase 4 (a list of everyone, most watched first) builds on this.
 
 **Step 2: the Library**
 - Posters or a list (small poster, title, year, director, my rating, last watched), remembered on each device.
@@ -223,7 +243,7 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
 
 **Step 3: the movie page's look**
 - The poster's colour washed behind the top of the page (drawn posters use their own colour).
-- Previous and next in a series, when they're in the library. Cast and crew link to people pages in phase 4.
+- Previous and next in a series, when they're in the library.
 
 ## 6. Not possible / changed
 

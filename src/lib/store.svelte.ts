@@ -9,12 +9,18 @@ import type { BaseRecord, CollectionName, Collections, Movie, NamedRecord, Setti
 import type { NewRecords } from './adding';
 import { upgradeCollections, upgrades } from './upgrade';
 import { collator, newId, normalize, nowIso, today } from './util';
-import { movieStatus, sortViewings, transition, type StatusDetails } from './viewings';
+import { activeViewing, detailsOf, movieStatus, ratingAfter, sortViewings, transition, type StatusDetails } from './viewings';
 
 type Listener = () => void;
 
 /** Puts back what a change replaced. */
 export type Undo = () => Promise<void>;
+
+/** A status change: its Undo, and the viewing it logged or changed (to add details to). */
+export interface StatusResult {
+  undo: Undo;
+  viewing?: Viewing;
+}
 
 export type NamedCollection = 'genres' | 'tags';
 
@@ -188,10 +194,10 @@ class Library {
 
   /**
    * Changes a movie's status by adding, changing or removing its viewings and watchlist mark
-   * (see transition in viewings.ts). `details.date` defaults to today. Returns an Undo, or
-   * null when nothing changed.
+   * (see transition in viewings.ts). `details.date` defaults to today. Returns an Undo and the
+   * viewing logged or changed, or null when nothing changed.
    */
-  async setStatus(movie: Movie, target: Status, details: StatusDetails = { date: today() }): Promise<Undo | null> {
+  async setStatus(movie: Movie, target: Status, details: StatusDetails = { date: today() }): Promise<StatusResult | null> {
     const fresh = this.movie(movie.id) ?? movie;
     const change = transition(fresh, this.viewingsOf(movie.id), target, details, nowIso());
     if (!change.movie && !change.upsert.length && !change.remove.length) return null;
@@ -202,13 +208,45 @@ class Library {
     await this.put('viewings', change.upsert);
     await this.remove('viewings', change.remove);
     if (change.movie) await this.put('movies', [change.movie]);
+    return { undo, viewing: change.upsert[0] };
+  }
+
+  /**
+   * One tap on Log a viewing: watched today, at the usual place from Settings. A viewing in
+   * progress is finished, keeping what it already says.
+   */
+  async logToday(movie: Movie): Promise<StatusResult | null> {
+    const active = activeViewing(this.viewingsOf(movie.id));
+    const fields = active ? detailsOf(active) : {};
+    const place = fields.place ?? this.settings.place;
+    return this.setStatus(movie, 'watched', { date: today(), fields: place ? { ...fields, place } : fields });
+  }
+
+  /**
+   * Saves a changed viewing. A rating newly given to the latest viewing becomes the movie's too
+   * (ratingAfter). Returns an Undo for both.
+   */
+  async saveViewing(viewing: Viewing): Promise<Undo> {
+    const movie = this.movie(viewing.movieId);
+    const before = this.data.viewings.find((v) => v.id === viewing.id);
+    const rating = movie ? ratingAfter(movie, this.viewingsOf(movie.id), viewing, before) : undefined;
+    const changed = movie && rating !== movie.rating ? [{ ...movie, rating }] : [];
+    const undo = this.#undoFor([['viewings', [viewing]], ['movies', changed]]);
+    await this.put('viewings', [viewing]);
+    if (changed.length) await this.put('movies', changed);
     return undo;
   }
 
-  /** Saves a changed viewing. Returns an Undo. */
-  async saveViewing(viewing: Viewing): Promise<Undo> {
-    const undo = this.#undoFor([['viewings', [viewing]]]);
-    await this.put('viewings', [viewing]);
+  /**
+   * Changes a movie's own fields, such as its rating, review, favourite or notes. A field set to
+   * undefined, '' or false is removed. Returns an Undo.
+   */
+  async updateMovie(movie: Movie, patch: Partial<Movie>): Promise<Undo> {
+    const next: Record<string, unknown> = { ...(this.movie(movie.id) ?? movie), ...patch };
+    for (const [k, v] of Object.entries(patch)) if (v === undefined || v === '' || v === false) delete next[k];
+    const record = next as unknown as Movie;
+    const undo = this.#undoFor([['movies', [record]]]);
+    await this.put('movies', [record]);
     return undo;
   }
 

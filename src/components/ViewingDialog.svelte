@@ -1,10 +1,15 @@
 <script lang="ts">
-  import type { Viewing, ViewingOutcome } from '../lib/types';
+  import { untrack } from 'svelte';
+  import { PLACES } from '../lib/constants';
+  import { library } from '../lib/store.svelte';
+  import type { Place, Viewing, ViewingOutcome } from '../lib/types';
   import { formatDate, today, toDateString } from '../lib/util';
+  import { detailsOf, FORMATS, joinFormat, splitFormat, suggestions, type ViewingDetails, type ViewingEdit } from '../lib/viewings';
   import Modal from './Modal.svelte';
+  import StarRating from './StarRating.svelte';
 
-  // Asks when a movie was watched (or stopped), or edits one viewing: how it went, the day
-  // (today, yesterday, another day, or not known) and, when not finished, how far I got.
+  // The viewing sheet: when a movie was watched (or stopped), and optionally where, who with,
+  // the format, the rating that day and a note. Also edits one viewing, how it went included.
   let {
     open,
     mode,
@@ -20,10 +25,11 @@
     mode: 'watched' | 'stopped' | 'edit';
     /** Finishing or stopping the viewing in progress. */
     finishing?: boolean;
+    /** The viewing edited, or the one in progress being finished (its details are filled in). */
     viewing?: Viewing;
     runtime?: number;
     movieTitle: string;
-    onsave: (fields: { outcome?: ViewingOutcome; date?: string; minutes?: number }) => void;
+    onsave: (fields: ViewingEdit) => void;
     onclose: () => void;
   } = $props();
 
@@ -41,11 +47,23 @@
   let day = $state<Day>('today');
   let otherDate = $state('');
   let minutes = $state('');
+  let rating = $state<number | undefined>(undefined);
+  let place = $state<Place | undefined>(undefined);
+  let service = $state('');
+  let venue = $state('');
+  let withWhom = $state('');
+  let formats = $state<string[]>([]);
+  let otherFormat = $state('');
+  let note = $state('');
   let error = $state('');
 
-  // Start from the viewing (or today) each time it opens.
+  // Start from the viewing (or today, at the usual place) each time it opens, and only then:
+  // a sync arriving meanwhile mustn't wipe what's being typed.
   $effect(() => {
-    if (!open) return;
+    if (open) untrack(fill);
+  });
+
+  function fill() {
     const v = viewing;
     outcome = mode === 'stopped' ? 'stopped' : mode === 'watched' ? 'finished' : (v?.outcome ?? 'finished');
     const date = mode === 'edit' ? v?.date : today();
@@ -53,9 +71,19 @@
     const start: Day = !date ? 'unknown' : date === today() ? 'today' : date === yesterday() ? 'yesterday' : 'other';
     day = start;
     otherDate = start === 'other' ? date! : '';
-    minutes = mode === 'edit' && v?.stoppedAtMinutes !== undefined ? String(v.stoppedAtMinutes) : '';
+    minutes = v?.stoppedAtMinutes !== undefined && mode !== 'watched' ? String(v.stoppedAtMinutes) : '';
+    const d: ViewingDetails = v ? detailsOf(v) : { place: library.settings.place };
+    rating = d.rating;
+    place = d.place;
+    service = d.service ?? '';
+    venue = d.venue ?? '';
+    withWhom = d.with ?? '';
+    const f = splitFormat(d.format);
+    formats = f.chosen;
+    otherFormat = f.other;
+    note = d.note ?? '';
     error = '';
-  });
+  }
 
   const title = $derived(
     mode === 'edit' ? 'Edit viewing' : mode === 'stopped' ? 'Didn’t finish' : finishing ? 'When did you finish it?' : 'When did you watch it?',
@@ -75,6 +103,15 @@
     { value: 'watching', label: 'Still watching' },
     { value: 'stopped', label: 'Didn’t finish' },
   ];
+
+  // Earlier answers, offered as you type.
+  const services = $derived(open ? suggestions(library.viewings, 'service') : []);
+  const venues = $derived(open ? suggestions(library.viewings, 'venue') : []);
+  const people = $derived(open ? suggestions(library.viewings, 'with') : []);
+
+  function toggleFormat(f: string) {
+    formats = formats.includes(f) ? formats.filter((x) => x !== f) : [...formats, f];
+  }
 
   function save(e: Event) {
     e.preventDefault();
@@ -101,7 +138,17 @@
         return;
       }
     }
-    onsave({ outcome: outcome === 'finished' ? undefined : outcome, date, minutes: got });
+    const details: ViewingDetails = {
+      place,
+      service: place === 'streaming' || place === 'tv' ? service.trim() || undefined : undefined,
+      venue: place === 'cinema' ? venue.trim() || undefined : undefined,
+      with: withWhom.trim() || undefined,
+      format: joinFormat(formats, otherFormat),
+      rating: outcome === 'watching' ? undefined : rating,
+      note: note.trim() || undefined,
+    };
+    for (const k of Object.keys(details) as (keyof ViewingDetails)[]) if (details[k] === undefined) delete details[k];
+    onsave({ outcome: outcome === 'finished' ? undefined : outcome, date, minutes: got, details });
   }
 </script>
 
@@ -137,12 +184,84 @@
     </fieldset>
 
     {#if showMinutes}
+      <div class="field">
+        <label class="label" for="{uid}-minutes">
+          {outcome === 'watching' ? 'How far are you? (minutes, optional)' : 'How far did you get? (minutes, optional)'}
+        </label>
+        <input
+          id="{uid}-minutes"
+          bind:value={minutes}
+          inputmode="numeric"
+          autocomplete="off"
+          maxlength="4"
+          aria-describedby={runtime ? `${uid}-runtime` : undefined}
+        />
+        {#if runtime}<span class="small muted" id="{uid}-runtime">It runs {runtime} min.</span>{/if}
+      </div>
+    {/if}
+
+    {#if outcome !== 'watching'}
+      <div class="field">
+        <span class="label" id="{uid}-rating">Your rating that day</span>
+        <div class="row rating-row">
+          <StarRating value={rating} size={30} label="Your rating that day" onchange={(v) => (rating = v)} />
+          {#if rating}<button type="button" class="btn ghost small" onclick={() => (rating = undefined)}>Clear</button>{/if}
+        </div>
+      </div>
+    {/if}
+
+    <h3 class="details-h">Details <span class="small muted">(all optional)</span></h3>
+
+    <div class="field">
+      <span class="label" id="{uid}-where">Where</span>
+      <div class="choices" role="group" aria-labelledby="{uid}-where">
+        {#each PLACES as p (p.value)}
+          <button type="button" class="choice" aria-pressed={place === p.value} onclick={() => (place = place === p.value ? undefined : p.value)}>
+            {p.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    {#if place === 'cinema'}
       <label class="field">
-        <span>{outcome === 'watching' ? 'How far are you? (minutes, optional)' : 'How far did you get? (minutes, optional)'}</span>
-        <input bind:value={minutes} inputmode="numeric" autocomplete="off" maxlength="4" />
-        {#if runtime}<span class="small muted">It runs {runtime} min.</span>{/if}
+        <span>Cinema</span>
+        <input bind:value={venue} list="{uid}-venues" autocomplete="off" maxlength="120" />
+      </label>
+    {:else if place === 'streaming' || place === 'tv'}
+      <label class="field">
+        <span>{place === 'tv' ? 'Channel' : 'Service'}</span>
+        <input bind:value={service} list="{uid}-services" autocomplete="off" maxlength="80" placeholder={place === 'tv' ? '' : 'Such as Netflix'} />
       </label>
     {/if}
+
+    <label class="field">
+      <span>Who with</span>
+      <input bind:value={withWhom} list="{uid}-people" autocomplete="off" maxlength="200" />
+    </label>
+
+    <div class="field">
+      <span class="label" id="{uid}-format">Format</span>
+      <div class="choices" role="group" aria-labelledby="{uid}-format">
+        {#each FORMATS as f (f)}
+          <button type="button" class="choice" aria-pressed={formats.includes(f)} onclick={() => toggleFormat(f)}>{f}</button>
+        {/each}
+      </div>
+      <label class="field other">
+        <span class="small">Other format</span>
+        <input bind:value={otherFormat} autocomplete="off" maxlength="80" placeholder="Such as 70 mm" />
+      </label>
+    </div>
+
+    <div class="field">
+      <label class="label" for="{uid}-note">Note</label>
+      <textarea id="{uid}-note" bind:value={note} rows="4" maxlength="20000" aria-describedby="{uid}-note-hint"></textarea>
+      <span class="small muted" id="{uid}-note-hint">Put a spoiler between two bars on each side, ||like this||, to hide it until tapped.</span>
+    </div>
+
+    <datalist id="{uid}-services">{#each services as s (s)}<option value={s}></option>{/each}</datalist>
+    <datalist id="{uid}-venues">{#each venues as s (s)}<option value={s}></option>{/each}</datalist>
+    <datalist id="{uid}-people">{#each people as s (s)}<option value={s}></option>{/each}</datalist>
 
     {#if error}<p class="flat error" role="alert">{error}</p>{/if}
   </form>
@@ -189,9 +308,17 @@
     border: 1px solid var(--border);
     border-radius: 999px;
     cursor: pointer;
+    background: none;
+    color: inherit;
+    font: inherit;
   }
 
-  .choice:has(input:checked) {
+  button.choice {
+    padding: 0 0.95em;
+  }
+
+  .choice:has(input:checked),
+  .choice[aria-pressed='true'] {
     background: var(--accent-soft);
     border-color: var(--accent);
     font-weight: 600;
@@ -205,5 +332,26 @@
   .date {
     margin-top: 0.6rem;
     max-width: 16rem;
+  }
+
+  .rating-row {
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .details-h {
+    margin: 0.4rem 0 -0.2rem;
+    font-size: 1rem;
+    border-top: 1px solid var(--border);
+    padding-top: 0.9rem;
+  }
+
+  .other {
+    margin-top: 0.5rem;
+    max-width: 20rem;
+  }
+
+  textarea {
+    resize: vertical;
   }
 </style>

@@ -70,10 +70,59 @@ export function minutesWatched(v: Viewing, movie: Movie | undefined): number {
   return Math.max(0, Math.min(got, runtime || got));
 }
 
+// ---- a viewing's details ------------------------------------------------------
+
+/** What a viewing can say besides its day and how it went. */
+export const DETAIL_KEYS = ['place', 'service', 'venue', 'with', 'format', 'rating', 'note'] as const;
+export type ViewingDetails = Pick<Viewing, (typeof DETAIL_KEYS)[number]>;
+
+/** Where, who with, format, the rating that day and the note of a viewing. */
+export function detailsOf(v: Viewing): ViewingDetails {
+  const out: Record<string, unknown> = {};
+  for (const k of DETAIL_KEYS) if (v[k] !== undefined && v[k] !== '') out[k] = v[k];
+  return out as ViewingDetails;
+}
+
+/** The viewing with these details in place of its own (any not given are cleared). */
+export function withDetails(v: Viewing, details: ViewingDetails): Viewing {
+  const out: Record<string, unknown> = { ...v };
+  for (const k of DETAIL_KEYS) delete out[k];
+  return tidy({ ...(out as unknown as Viewing), ...details });
+}
+
+/** What the viewing sheet gives back when editing one viewing. */
+export interface ViewingEdit {
+  /** Unset: finished. */
+  outcome?: ViewingOutcome;
+  /** Unset: don't remember. */
+  date?: string;
+  /** How far I got; kept only when not finished. */
+  minutes?: number;
+  details: ViewingDetails;
+}
+
+/** One viewing after editing it in the sheet. Fields this version doesn't know stay. */
+export function editViewing(v: Viewing, e: ViewingEdit): Viewing {
+  const { outcome: _o, stoppedAtMinutes: _m, date: _d, ...rest } = v;
+  const next = tidy({ ...(rest as Viewing), date: e.date, outcome: e.outcome, stoppedAtMinutes: e.outcome ? e.minutes : undefined });
+  return withDetails(next, e.details);
+}
+
+/**
+ * The movie's rating once a viewing is saved. The movie's rating is my opinion now; a viewing
+ * keeps what I thought that day. So a rating newly given to the latest viewing becomes the
+ * movie's, while an older viewing, an unchanged rating or none leave the movie's as it is.
+ */
+export function ratingAfter(movie: Movie, viewings: Viewing[], saved: Viewing, before?: Viewing): number | undefined {
+  if (saved.rating === undefined || saved.rating === before?.rating) return movie.rating;
+  const others = viewings.filter((v) => !v.deleted && v.id !== saved.id);
+  return sortViewings([...others, saved]).at(-1)?.id === saved.id ? saved.rating : movie.rating;
+}
+
 // ---- changing a status ---------------------------------------------------------
 
 export interface StatusChange {
-  /** The movie with its watchlist mark changed, when it changes. */
+  /** The movie with its watchlist mark or rating changed, when they change. */
   movie?: Movie;
   upsert: Viewing[];
   remove: Viewing[];
@@ -84,6 +133,8 @@ export interface StatusDetails {
   date?: string;
   /** How far I got, for Didn't finish. */
   minutes?: number;
+  /** Where, who with, format, rating that day, note. When given, they replace the in-progress viewing's. */
+  fields?: ViewingDetails;
 }
 
 /**
@@ -95,7 +146,8 @@ export interface StatusDetails {
  * - Didn't finish: stops the viewing in progress, or logs a stopped one;
  * - none: off the watchlist, or the viewing in progress dropped. Finished and stopped viewings
  *   are only ever removed one by one, from the movie's page.
- * Watching, Watched and Didn't finish take the movie off the watchlist.
+ * Watching, Watched and Didn't finish take the movie off the watchlist, and a rating given that
+ * day becomes the movie's (see ratingAfter).
  */
 export function transition(movie: Movie, viewings: Viewing[], target: Status, details: StatusDetails, now: string): StatusChange {
   const status = movieStatus(movie, viewings);
@@ -106,7 +158,21 @@ export function transition(movie: Movie, viewings: Viewing[], target: Status, de
     return rest;
   };
   const create = (outcome?: ViewingOutcome, extra: Partial<Viewing> = {}): Viewing =>
-    tidy({ id: newId(), createdAt: now, updatedAt: now, movieId: movie.id, date: details.date, outcome, ...extra });
+    withDetails(
+      tidy({ id: newId(), createdAt: now, updatedAt: now, movieId: movie.id, date: details.date, outcome, ...extra }),
+      details.fields ?? {},
+    );
+  const update = (v: Viewing, changes: Partial<Viewing>): Viewing => {
+    const next = tidy({ ...v, ...changes, updatedAt: now });
+    return details.fields ? withDetails(next, details.fields) : next;
+  };
+  /** A viewing logged, finished or stopped: off the watchlist, and the rating that day followed. */
+  const logged = (v: Viewing, before?: Viewing): StatusChange => {
+    let changed = offWatchlist();
+    const rating = ratingAfter(movie, viewings, v, before);
+    if (rating !== movie.rating) changed = { ...(changed ?? movie), rating };
+    return { movie: changed, upsert: [v], remove: [] };
+  };
 
   switch (target) {
     case 'want':
@@ -114,20 +180,16 @@ export function transition(movie: Movie, viewings: Viewing[], target: Status, de
       return { movie: { ...movie, watchlistAt: now }, upsert: [], remove: active ? [active] : [] };
     case 'watching':
       if (active) return none();
-      return { movie: offWatchlist(), upsert: [create('watching')], remove: [] };
+      return logged(create('watching'));
     case 'watched': {
-      if (!active) return { movie: offWatchlist(), upsert: [create()], remove: [] };
+      if (!active) return logged(create());
       const { outcome: _o, stoppedAtMinutes: _m, ...rest } = active;
-      return { movie: offWatchlist(), upsert: [tidy({ ...rest, date: details.date, updatedAt: now })], remove: [] };
+      return logged(update(rest as Viewing, { date: details.date }), active);
     }
     case 'stopped': {
       const minutes = details.minutes ?? active?.stoppedAtMinutes;
-      if (!active) return { movie: offWatchlist(), upsert: [create('stopped', { stoppedAtMinutes: minutes })], remove: [] };
-      return {
-        movie: offWatchlist(),
-        upsert: [tidy({ ...active, outcome: 'stopped', date: details.date, stoppedAtMinutes: minutes, updatedAt: now })],
-        remove: [],
-      };
+      if (!active) return logged(create('stopped', { stoppedAtMinutes: minutes }));
+      return logged(update(active, { outcome: 'stopped', date: details.date, stoppedAtMinutes: minutes }), active);
     }
     case 'none':
       if (status === 'want') return { movie: offWatchlist(), upsert: [], remove: [] };
@@ -145,4 +207,34 @@ function tidy(v: Viewing): Viewing {
   const out: Record<string, unknown> = { ...v };
   for (const [k, value] of Object.entries(out)) if (value === undefined || value === '') delete out[k];
   return out as unknown as Viewing;
+}
+
+// ---- helping to fill in the viewing sheet ---------------------------------------
+
+/** Earlier answers for a field (services, cinemas, who with), the most recently used first. */
+export function suggestions(viewings: Viewing[], key: 'service' | 'venue' | 'with'): string[] {
+  const seen = new Map<string, string>();
+  const recent = viewings.filter((v) => !v.deleted).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  for (const v of recent) {
+    const value = v[key]?.trim();
+    if (value && !seen.has(value.toLowerCase())) seen.set(value.toLowerCase(), value);
+  }
+  return [...seen.values()];
+}
+
+/** The formats offered as buttons; others are kept as typed. Stored together: "IMAX, Subtitled". */
+export const FORMATS = ['IMAX', '3D', 'Dubbed', 'Subtitled'];
+
+export function splitFormat(format: string | undefined): { chosen: string[]; other: string } {
+  const parts = (format ?? '').split(',').map((p) => p.trim()).filter(Boolean);
+  const known = (p: string) => FORMATS.find((f) => f.toLowerCase() === p.toLowerCase());
+  return {
+    chosen: FORMATS.filter((f) => parts.some((p) => known(p) === f)),
+    other: parts.filter((p) => !known(p)).join(', '),
+  };
+}
+
+export function joinFormat(chosen: string[], other: string): string | undefined {
+  const all = [...FORMATS.filter((f) => chosen.includes(f)), ...other.split(',').map((p) => p.trim()).filter(Boolean)];
+  return all.length ? all.join(', ') : undefined;
 }

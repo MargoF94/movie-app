@@ -33,7 +33,7 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | File | Role |
 |---|---|
 | `src/lib/types.ts` | Data model: nine collections (`COLLECTION_NAMES`), `Settings`, `LibraryFile` |
-| `src/lib/store.svelte.ts` | `library`: in-memory copy ($state.raw), `put`/`remove`, `applyRemote`, `status(id)`, `setStatus`/`saveViewing`/`deleteViewing` and genres/tags helpers returning an `Undo` |
+| `src/lib/store.svelte.ts` | `library`: in-memory copy ($state.raw), `put`/`remove`, `applyRemote`, `status(id)`, `setStatus` (→ `{undo, viewing}`), `logToday` (one tap, usual place), `saveViewing` (rating rule), `deleteViewing`, `updateMovie` (rating, review, favourite, notes; undefined/''/false removes a field) and genres/tags helpers returning an `Undo` |
 | `src/lib/db.ts` | Dexie database `movie-app`: one table per collection + `meta` (device-only) + `posterFiles` |
 | `src/lib/merge.ts` | Record merge (`newer`), `library.json` format, `LIBRARY_SCHEMA`, `NewerLibraryError` |
 | `src/lib/syncCore.ts` | One sync, step by step (download, merge, save, upload with sha, 409 retry ×3); pure, tested |
@@ -41,7 +41,7 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | `src/lib/github.ts` | GitHub REST client; every error becomes a plain-words `GitHubError` (`transient` = retry by itself) |
 | `src/lib/posters.ts` | Pictures added on the device (`repo:posters/…`), resizing, upload/delete queue |
 | `src/lib/upgrade.ts` | Steps that bring old records up to date (safe twice, keep unknown fields, keep updatedAt) |
-| `src/lib/viewings.ts` | Statuses: `movieStatus` (worked out, never stored) and `transition` (every change between statuses → records to save); `isWatching`/`isStopped`/`isFinished` (also read viewings from before schema 3), `activeViewing`, rewatches, minutes watched |
+| `src/lib/viewings.ts` | Statuses: `movieStatus` (worked out, never stored) and `transition` (every change between statuses → records to save, with `fields` for the viewing's details); `isWatching`/`isStopped`/`isFinished` (also read viewings from before schema 3), `activeViewing`, rewatches, minutes watched. Details: `DETAIL_KEYS`, `detailsOf`, `withDetails`, `editViewing` (the sheet's result), `ratingAfter` (the movie's rating follows a new rating on the latest viewing), `suggestions`, `FORMATS`/`splitFormat`/`joinFormat` |
 | `src/lib/backup.ts`, `csv.ts` | Backup JSON, import preview, movies/viewings CSV (BOM, formula guard) |
 | `src/lib/wikidata.ts` | Movie details without a key: search (`searchMovies`), links (`parseLink`/`lookupLink`), one movie (`fetchMovie` → `parseMovie`), Wikipedia summary and poster. Statement ranks: deprecated skipped, preferred first |
 | `src/lib/adding.ts` | Details or the type-in form → records (`recordsFromDetails`, `recordsFromForm`), `findDuplicate`, people by `wd-Q…` id or name |
@@ -49,9 +49,9 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | `src/lib/constants.ts` | Countries and languages: names ↔ codes (`countryCode`, `languageCode`, old countries like SU); `STATUSES` with labels and icons |
 | `src/lib/markdown.ts`, `placeholder.ts` | Markdown → clean HTML (spoilers); drawn-poster colour and title size |
 | `src/lib/appUpdate.ts` | Service worker registration, update checks, reload at a quiet moment |
-| `src/App.svelte` | Shell: tabs / side menu, top bar, routes, toasts, theme |
-| `src/pages/` | `Home` (Currently watching, counts), `Add` (search, link, preview), `MovieForm` (type in / edit details, poster), `MoviePage` (status, Your viewings), `Library` (a tab per status, simple grid for now), `Settings` |
-| `src/components/` | `Modal` (native dialog), `Poster` (picture or drawn), `StatusMenu` (as Reading Log's), `ViewingDialog` (which day, how far; edits a viewing), `AddAs` (add with a status), `SyncBadge`, `ManageNames`, `Icon`, `ComingSoon` |
+| `src/App.svelte` | Shell: tabs / side menu, top bar, routes, toasts (each can carry several buttons: `toasts.show(text, kind, ms, [actions])`), theme, spoiler reveal |
+| `src/pages/` | `Home` (Currently watching, counts), `Add` (search, link, preview), `MovieForm` (type in / edit details, poster), `MoviePage` (your rating, favourite, Log a viewing, status, Your viewings, review, notes), `Library` (a tab per status, simple grid for now), `Settings` |
+| `src/components/` | `Modal` (native dialog), `Poster` (picture or drawn), `StatusMenu` (as Reading Log's), `ViewingDialog` (which day, how far, rating that day, where, who with, format, note; edits a viewing), `StarRating` (Reading Log's half stars; `ratingText`), `TextDialog` (review / notes: Write, Preview, Has spoilers), `AddAs` (add with a status), `SyncBadge`, `ManageNames`, `Icon`, `ComingSoon` |
 
 ## Invariants (don't regress)
 - Every change goes through `library.put()` (or helpers that call it). Never write to Dexie directly
@@ -68,6 +68,12 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
   `outcome`. A viewing in progress (`outcome: 'watching'`) stays out of the diary and stats until it ends.
 - A change shows on screen a moment before it's saved on the device (`put` updates memory, then IndexedDB).
   Browser checks wait for the message shown after saving before they reload.
+- A sheet fills its fields from the record only when it opens (`untrack`), never again while open: a sync
+  arriving meanwhile must not wipe what's being typed.
+- The movie's `rating` is my opinion now; a viewing's keeps the one from that day. Only `ratingAfter()` moves a
+  viewing's rating to the movie (a new rating on the latest viewing); nothing copies the movie's back.
+- Field hints go in `aria-describedby`, not inside the `<label>`, so a field's name stays short.
+- `smallTargets()` in the browser checks returns what's too small: always `expect(...).toEqual([])` it.
 - The GitHub token lives only in the `meta` table, is sent only to `api.github.com`, never logged or exported.
 - Markdown and imported text go through DOMPurify before `{@html}`.
 - Movie details come from Wikidata and Wikipedia, called straight from the browser with `origin=*` and no
