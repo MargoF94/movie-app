@@ -105,6 +105,13 @@
 
   h2 {
     margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* A long title wraps; the close button keeps its 44 px. */
+  header .btn {
+    flex-shrink: 0;
   }
 
   .body {

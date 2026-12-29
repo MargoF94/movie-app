@@ -75,6 +75,12 @@ test('makes a list and adds movies from a movie’s page and from Select', async
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(toast(page, 'Added “Orbit of Small Things” to “Watch with Sam”.')).toBeVisible();
   await expect(section.getByRole('link', { name: 'Watch with Sam' })).toBeVisible();
+  // A long title wraps; the sheet's close button keeps its size (it was squeezed to 35 px).
+  await page.goto('./#/movie/m-orbit2');
+  await page.getByRole('region', { name: 'Lists' }).getByRole('button', { name: 'Add to a list' }).click();
+  await expect(page.getByRole('dialog', { name: 'Lists for “Orbit of Small Things II: Driftwork”' })).toBeVisible();
+  expect(await smallTargets(page)).toEqual([]);
+  await page.keyboard.press('Escape');
   // On a ranked list, its number shows too.
   await page.goto('./#/movie/m-station');
   await expect(page.getByRole('region', { name: 'Lists' }).getByRole('link', { name: /Best of 2026/ })).toContainText('No. 1');
