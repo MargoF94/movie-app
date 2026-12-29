@@ -62,7 +62,12 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    most watched directors, actors, genres, countries, languages and decades, and where you watched. Tap a
    column for its numbers; **Show table** lists them all. Names open their page, and the rest open those
    movies in the Library.
-17. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+17. **Yearly goal** (on Stats and Home): **Set a goal** for a number of movies, and hours if you like. A bar
+   shows how far you are ("24 of 30") and whether you're ahead of or behind an even pace through the year.
+   Each movie counts once, so rewatches don't add to the movies goal; every viewing counts towards hours.
+   Stats shows the goal of the year you're looking at (a year that's over only if it had one). **Edit** changes
+   or removes it, with Undo.
+18. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.

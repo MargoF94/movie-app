@@ -5,9 +5,10 @@ import { defaultSettings } from './constants';
 import * as db from './db';
 import { emptyCollections, mergeCollections, newer } from './merge';
 import { COLLECTION_NAMES } from './types';
-import type { BaseRecord, CollectionName, Collections, ListEntry, Movie, MovieCollection, MovieList, NamedRecord, Settings, Status, Viewing } from './types';
+import type { BaseRecord, CollectionName, Collections, Goal, ListEntry, Movie, MovieCollection, MovieList, NamedRecord, Settings, Status, Viewing } from './types';
 import type { NewRecords } from './adding';
 import type { Change } from './bulk';
+import { goalFor, goalId, goalsOfYear } from './goals';
 import { hasMovie, newList, shownEntries } from './lists';
 import { upgradeCollections, upgrades } from './upgrade';
 import { collator, newId, normalize, nowIso, today } from './util';
@@ -380,6 +381,38 @@ class Library {
     const undo = this.#undoFor([['movies', changed], [collection, [record]]]);
     await this.put('movies', changed);
     await this.remove(collection, [record]);
+    return undo;
+  }
+
+  // ---- goals --------------------------------------------------------------------
+
+  /** A year's goal, if one is set. */
+  goal(year: number): Goal | undefined {
+    return goalFor(this.data.goals, year);
+  }
+
+  /**
+   * Sets a year's goal: movies, and hours if wanted. With neither, the year's goal is taken away (it
+   * stays as a deletion marker, so that reaches other devices). Every device gives a year's goal the
+   * same id, so goals set on two devices merge into one. Returns an Undo.
+   */
+  async saveGoal(year: number, target: { movies?: number; hours?: number }): Promise<Undo> {
+    if (!target.movies && !target.hours) {
+      const set = goalsOfYear(this.data.goals, year);
+      const undo = this.#undoFor([['goals', set]]);
+      await this.remove('goals', set);
+      return undo;
+    }
+    const current = this.goal(year);
+    const id = current?.id ?? goalId(year);
+    // A goal taken away earlier comes back as the same record.
+    const base = current ?? this.data.goals.find((g) => g.id === id);
+    const next: Record<string, unknown> = { ...(base ?? { id, createdAt: '' }), year, movies: target.movies, hours: target.hours };
+    for (const k of ['movies', 'hours']) if (next[k] === undefined) delete next[k];
+    delete next.deleted;
+    const record = next as unknown as Goal;
+    const undo = this.#undoFor([['goals', [record]]]);
+    await this.put('goals', [record]);
     return undo;
   }
 

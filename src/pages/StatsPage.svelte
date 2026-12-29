@@ -2,6 +2,8 @@
   import BarList from '../components/charts/BarList.svelte';
   import ColumnChart, { type ColumnSeries } from '../components/charts/ColumnChart.svelte';
   import StatTile from '../components/charts/StatTile.svelte';
+  import GoalCard from '../components/GoalCard.svelte';
+  import { goalYear } from '../lib/goals';
   import { isDay } from '../lib/diary';
   import { router } from '../lib/router.svelte';
   import {
@@ -71,6 +73,9 @@
   const anyTop = $derived(
     [stats.directors, stats.actors, stats.genres, stats.countries, stats.languages, stats.decades].some((l) => l.length > 0),
   );
+  // The goal of the year being looked at (this year when the period spans more than one).
+  const goalOf = $derived(goalYear(period, now));
+  const showGoal = $derived(goalOf >= +now.slice(0, 4) || !!library.goal(goalOf));
   const showing = $derived(isAllTime(period) ? 'everything you’ve logged' : periodText(period, now));
   const verb = (n: number, one: string, many: string) => (n === 1 ? one : many);
 </script>
@@ -103,6 +108,10 @@
     </div>
   {/if}
   <p class="small muted showing" aria-live="polite">Showing {showing}</p>
+
+  {#if showGoal}
+    <div class="goal"><GoalCard year={goalOf} /></div>
+  {/if}
 
   <dl class="numbers">
     <StatTile big label="Movies watched" value={formatNumber(stats.movies)} sub="watched to the end" />
@@ -231,6 +240,10 @@
 
   .showing {
     margin: 0.75rem 0 0.9rem;
+  }
+
+  .goal {
+    margin: 0 0 0.9rem;
   }
 
   .numbers {

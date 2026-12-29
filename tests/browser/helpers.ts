@@ -1,15 +1,26 @@
 // Shared by the browser checks.
 import { expect, type Page, type Request, type Route, type TestInfo } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wikiAnswer, type FakeWiki } from '../fixtures/wikidata';
 
 /** Made-up movies, saved as an app of schema 1 would have (tests/fixtures/make-sample-library.mjs). */
 export const SAMPLE = fileURLToPath(new URL('../fixtures/sample-library.json', import.meta.url));
 
+/**
+ * Chooses a backup file in Settings. It goes in as its contents, not its path: Playwright can't
+ * choose a file whose path has a curly apostrophe (’), as a check's own output folder does when the
+ * check's title has one (the page then never hears of the file).
+ */
+export async function chooseBackup(page: Page, file: string) {
+  await page.locator('input[type=file]').setInputFiles({ name: basename(file), mimeType: 'application/json', buffer: readFileSync(file) });
+}
+
 /** Imports the made-up library (or a changed copy of it) from Settings. */
 export async function importSample(page: Page, file = SAMPLE) {
   await page.goto('./#/settings');
-  await page.locator('input[type=file]').setInputFiles(file);
+  await chooseBackup(page, file);
   const dialog = page.getByRole('dialog', { name: 'Import this backup?' });
   await expect(dialog).toContainText('8 movies');
   await expect(dialog).toContainText('8 viewings');
@@ -20,7 +31,7 @@ export async function importSample(page: Page, file = SAMPLE) {
 /** Imports a changed copy of the made-up library from Settings; the preview must say `expected` ("22 movies"). */
 export async function importFile(page: Page, file: string, expected: string) {
   await page.goto('./#/settings');
-  await page.locator('input[type=file]').setInputFiles(file);
+  await chooseBackup(page, file);
   const dialog = page.getByRole('dialog', { name: 'Import this backup?' });
   await expect(dialog).toContainText(expected);
   await dialog.getByRole('button', { name: 'Import' }).click();

@@ -4,7 +4,7 @@ import { db, loadAll, saveRecords } from '../src/lib/db';
 import { library } from '../src/lib/store.svelte';
 import { editLists } from '../src/lib/lists';
 import { emptyCollections } from '../src/lib/merge';
-import type { Movie } from '../src/lib/types';
+import type { Goal, Movie } from '../src/lib/types';
 import { movie, named, T0, viewing } from './helpers';
 
 beforeEach(async () => {
@@ -287,5 +287,53 @@ describe('series', () => {
     await library.put('movies', [movie('m1'), movie('m2'), movie('m3')]);
     await library.put('viewings', [viewing('v1', 'm1'), viewing('v2', 'm2', { outcome: 'stopped' }), viewing('v3', 'm3', { deleted: true })]);
     expect([...library.watchedIds]).toEqual(['m1']);
+  });
+});
+
+describe('goals', () => {
+  it('sets a year’s goal under the id every device uses, and edits it with an Undo', async () => {
+    const undoSet = await library.saveGoal(2026, { movies: 50 });
+    expect(library.goal(2026)).toMatchObject({ id: 'goal-2026', year: 2026, movies: 50 });
+    expect(library.goal(2026)?.hours).toBeUndefined();
+    // Fields from a newer version of the app survive an edit.
+    await library.put('goals', [{ ...library.goal(2026)!, colour: 'blue' } as Goal]);
+    const undoEdit = await library.saveGoal(2026, { movies: 40, hours: 100 });
+    expect(library.goal(2026)).toMatchObject({ movies: 40, hours: 100, colour: 'blue' });
+    await undoEdit();
+    expect(library.goal(2026)).toMatchObject({ movies: 50, colour: 'blue' });
+    expect(library.goal(2026)?.hours).toBeUndefined();
+    await undoSet();
+    expect(library.goal(2026)).toBeUndefined();
+    expect((await loadAll()).goals).toEqual([expect.objectContaining({ id: 'goal-2026', deleted: true })]);
+  });
+
+  it('takes a goal away with an Undo; setting one again brings back the same record', async () => {
+    await library.saveGoal(2026, { movies: 50, hours: 100 });
+    const undo = await library.saveGoal(2026, {});
+    expect(library.goal(2026)).toBeUndefined();
+    expect(library.data.goals.find((g) => g.id === 'goal-2026')?.deleted).toBe(true);
+    await undo();
+    expect(library.goal(2026)).toMatchObject({ movies: 50, hours: 100 });
+    await library.saveGoal(2026, {});
+    await library.saveGoal(2026, { movies: 12 });
+    const again = library.goal(2026)!;
+    expect(again).toMatchObject({ id: 'goal-2026', movies: 12 });
+    expect(again.deleted).toBeUndefined();
+    expect(again.hours).toBeUndefined();
+    expect(library.data.goals).toHaveLength(1);
+    expect(library.goal(2025)).toBeUndefined();
+  });
+
+  it('shows the shared record when a backup brought another goal for the year, and takes both away', async () => {
+    await library.put('goals', [
+      { id: 'goal-2026', createdAt: T0, updatedAt: T0, year: 2026, movies: 50 },
+      { id: 'other', createdAt: T0, updatedAt: T0, year: 2026, movies: 30 },
+    ]);
+    expect(library.goal(2026)?.movies).toBe(50);
+    const undo = await library.saveGoal(2026, {});
+    expect(library.goal(2026)).toBeUndefined();
+    expect(library.data.goals.every((g) => g.deleted)).toBe(true);
+    await undo();
+    expect(library.data.goals.filter((g) => !g.deleted).map((g) => g.id).sort()).toEqual(['goal-2026', 'other']);
   });
 });

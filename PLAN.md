@@ -7,9 +7,9 @@ script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
 phase 3 (Logging), people pages and the TMDB bookmark, phase 4 (Organising: lists, browsing, the diary and
-search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), and phase 5 step 1
-(Stats), at https://margof94.github.io/movie-app/.
-Next: phase 5 step 2 (the yearly goal), planned below.
+search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), and phase 5 steps 1
+(Stats) and 2 (the yearly goal), at https://margof94.github.io/movie-app/.
+Next: phase 5 step 3 (Home I choose), planned below.
 
 ---
 
@@ -520,6 +520,24 @@ What counts, the same on Stats, for the goal and on Home:
 - Shown on Stats (for the year being looked at) and on Home (this year): "32 of 50", a bar, and the pace:
   "3 ahead of pace", "On pace", "5 behind pace"; for a past year "Goal reached" or "8 short".
 - The goal counts movies watched, each once: a rewatch doesn't add to it (easy to change).
+- **As built (Dec 29, 2026):**
+  - `goals.ts` is pure: `goalFor` (a year's goal: the record id `goal-<year>` that every device makes, else the
+    newest; never one taken away or with no target), `goalYear` (Stats' period's year when it lies within one
+    year, else this year), `yearTotals` (the year's movies, each once, and minutes, counted as Stats counts
+    them; a test checks they agree), Reading Log's `goalPace`, `paceNote` ("3 movies ahead of pace", "On pace",
+    "1 hour behind pace", "Goal reached", "8 movies short" for a year that's over, "Starts on Jan 1, 2027"),
+    `goalMeters`, `parseTarget` (whole numbers 1 to 9,999; full-width digits and "1,000" are fine).
+  - Store: `goal(year)`, and `saveGoal(year, { movies, hours })` returning an Undo. With neither number the
+    goal is taken away (a deletion marker, so it reaches other devices); set again, the same record comes
+    back. Fields a newer app version added are kept.
+  - `GoalCard` ("2026 goal", Edit or Set a goal) with a bar per target (`charts/Meter`, as Reading Log's: a
+    progress bar for screen readers, "5 of 50 movies"), and a sheet: Movies to watch, Hours to watch
+    (optional), Save, Cancel and Remove; with both fields empty, Save removes it. Each change says what it did,
+    with Undo. Edit waits for the first sync just after opening the app, like a series' Edit.
+  - On Stats under "Showing …": the period's year; periods longer than a year, or across two, show this
+    year's. A year that's over shows its goal only if it had one, so there's no card to set one afterwards;
+    next year's can be set ahead (Custom dates in that year). On Home after Currently watching, once the
+    library has movies.
 
 **Step 3: Home I choose**
 - New sections: **Pinned** (a Pin button on each movie's page; the newest pin first), **This year's goal**,

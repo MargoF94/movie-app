@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoalCard from '../components/GoalCard.svelte';
   import Icon from '../components/Icon.svelte';
   import Poster from '../components/Poster.svelte';
   import { library } from '../lib/store.svelte';
@@ -8,8 +9,8 @@
   import { formatDate, plural, today } from '../lib/util';
   import { activeViewing } from '../lib/viewings';
 
-  // Home: getting set up, what I'm watching, what I watched in the last 12 months (newest first) and
-  // what's in the library. Its other sections (watchlist picks, goal, pinned movies) come later.
+  // Home: getting set up, what I'm watching, this year's goal, what I watched in the last 12 months
+  // (newest first) and what's in the library. Its other sections (watchlist picks, pinned movies) come later.
   const count = (st: Status) => library.movies.filter((m) => library.status(m.id) === st).length;
   const recent = $derived(library.movies.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6));
   const watching = $derived(
@@ -71,6 +72,10 @@
         {/each}
       </ul>
     </section>
+  {/if}
+
+  {#if library.movies.length}
+    <GoalCard year={+today().slice(0, 4)} />
   {/if}
 
   {#if lately.length}
