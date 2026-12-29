@@ -9,7 +9,7 @@ Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (
 phase 3 (Logging), people pages and the TMDB bookmark, phase 4 (Organising: lists, browsing, the diary and
 search), and on Home the movies watched in the last 12 months (asked for Dec 29, 2026), at
 https://margof94.github.io/movie-app/.
-Next: phase 5 (Stats, goals, Home), to plan first.
+Next: phase 5 (Stats, goals, Home), planned below.
 
 ---
 
@@ -459,6 +459,53 @@ as the Library's status tabs already have an All.
     Search never goes online).
   - Quick with a big library: about 0.1 s to prepare 2,000 movies and 6,000 viewings with notes, and a few
     milliseconds a search.
+
+### Phase 5: Stats, goals, Home (plan, Dec 29, 2026)
+
+As in Reading Log: its Stats page (a period, number tiles, charts with a table under each), its goals card
+(`GoalsCard`, `Meter`, `goalPace`) and its Customize Home (`home.ts`: the sections saved in the synced settings
+as `homeSections`, a section added to the app later appearing where it would be by default). Charts are plain
+SVG, from Reading Log's `ColumnChart`, `BarList` and `StatTile`, in the app's colours for dark and light. All of
+it reads only what's on the device, so it works offline. The Year in Movies picture stays for later.
+
+What counts, the same on Stats, for the goal and on Home:
+- A viewing counts on its day. Viewings without a day count only in All time. A viewing still in progress
+  counts once it ends.
+- **Movies watched:** different movies watched to the end. **Times watched:** every viewing watched to the end,
+  rewatches included. **New:** the first time I watched that movie to the end; **rewatch:** I had before
+  (`rewatchIds`).
+- **Hours:** each movie's running time; a viewing I didn't finish counts only the minutes I watched
+  (`minutesWatched`). A movie with no running time adds nothing, and Stats says how many those are.
+- **Ratings:** the rating I gave that day, or my current one when I didn't rate it that day.
+
+**Step 1: Stats** (the Stats tab)
+- Period: This year (first), Last year, Last 12 months, This month, All time, or Custom dates. Kept in the
+  address, so Back returns to it.
+- Numbers: movies watched, times watched (new and rewatched), hours, didn't finish, average rating.
+- **Watched per month**, new and rewatches stacked (by day for one month, by year for All time).
+- **Ratings spread:** how many movies at each rating, ½ to 5 stars.
+- **Top** directors, actors, genres, countries, languages and decades, ten each. A person opens their page;
+  the others open the Library showing those movies.
+- **Where:** cinema, streaming, TV, disc, download, other; then streaming services and TV channels, and cinemas.
+- Every chart has **Show table** with the same numbers, which is also what screen readers get.
+- Logic in `stats.ts`, unit-tested with made-up viewings: periods, rewatches, hours, viewings without a day,
+  in progress or stopped, ratings that day.
+
+**Step 2: the yearly goal**
+- A goal for a year: a number of movies, and hours if I like. Each year has its own (`goals`, synced).
+- Shown on Stats (for the year being looked at) and on Home (this year): "32 of 50", a bar, and the pace:
+  "3 ahead of pace", "On pace", "5 behind pace"; for a past year "Goal reached" or "8 short".
+- The goal counts movies watched, each once: a rewatch doesn't add to it (easy to change).
+
+**Step 3: Home I choose**
+- New sections: **Pinned** (a Pin button on each movie's page; the newest pin first), **This year's goal**,
+  **Didn't finish** (movies I stopped part way, with how far I got), **From your watchlist** (six picks, a new
+  set each day, and See all).
+- **Customize**, as Reading Log's: tick the sections to show, and move them up or down. Saved in the synced
+  settings, so every device shows the same Home. A section only shows when there's something in it.
+- Order to start with: Pinned, Currently watching, This year's goal, Watched in the last 12 months, Didn't
+  finish, From your watchlist, Recently added, Your library. The card about setting up sync stays on top
+  until sync is on.
 
 ## 6. Not possible / changed
 
