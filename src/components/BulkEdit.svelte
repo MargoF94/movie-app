@@ -2,21 +2,24 @@
   import { untrack } from 'svelte';
   import { editIds, moviesLabel, setSeries, tally, type BulkKind, type IdField } from '../lib/bulk';
   import { GENRES } from '../lib/genres';
+  import { editLists, hasMovie, newList, type ListEdit } from '../lib/lists';
   import { library } from '../lib/store.svelte';
+  import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import type { Movie, MovieCollection } from '../lib/types';
+  import type { Movie, MovieCollection, MovieList } from '../lib/types';
   import { collator, newId, normalize, nowIso } from '../lib/util';
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
 
-  // Changes the selected movies together. Tags and genres: each shows whether all, some or none of
-  // them have it; tick to add it to all, untick to take it off all, or leave the dash to keep them
-  // as they are. Series: one choice for all of them. Saved in one go, with Undo in the message.
+  // Changes the selected movies together. Tags, genres and lists: each shows whether all, some or
+  // none of them have it; tick to add it to all, untick to take it off all, or leave the dash to
+  // keep them as they are. Series: one choice for all of them. Saved in one go, with Undo in the
+  // message. A movie's page opens it for lists, with just that movie.
   let { kind, ids, onclose }: { kind: BulkKind | null; ids: string[]; onclose: () => void } = $props();
 
   type Tri = 'all' | 'some' | 'none';
   interface Row {
-    /** The genre's or tag's id; for one typed here, "new:" and its name. */
+    /** The genre's, tag's or list's id; for one typed here, "new:" and its name. */
     key: string;
     name: string;
     /** Saved already (a usual genre or a typed name is created on Save). */
@@ -29,9 +32,17 @@
   const uid = $props.id();
   const movies = $derived(ids.map((id) => library.movie(id)).filter((m): m is Movie => !!m));
   const total = $derived(movies.length);
-  const noun = $derived(kind === 'genres' ? 'genre' : 'tag');
+  const noun = $derived(kind === 'genres' ? 'genre' : kind === 'lists' ? 'list' : 'tag');
+  /** "3 movies", or the title when there's one. */
+  const which = $derived(total === 1 && movies[0] ? `“${movies[0].title}”` : moviesLabel(total));
   const title = $derived(
-    kind === 'series' ? `Series for ${moviesLabel(total)}` : kind === 'genres' ? `Genres for ${moviesLabel(total)}` : `Tags for ${moviesLabel(total)}`,
+    kind === 'series'
+      ? `Series for ${moviesLabel(total)}`
+      : kind === 'genres'
+        ? `Genres for ${moviesLabel(total)}`
+        : kind === 'lists'
+          ? `Lists for ${which}`
+          : `Tags for ${moviesLabel(total)}`,
   );
 
   let rows = $state<Row[]>([]);
@@ -55,6 +66,16 @@
       const states = new Set(movies.map((m) => seriesOf(m) ?? 'none'));
       initial = states.size === 1 ? [...states][0] : 'keep';
       choice = initial;
+      return;
+    }
+    if (k === 'lists') {
+      rows = library.lists
+        .map((l) => {
+          const count = movies.filter((m) => hasMovie(l, m.id)).length;
+          const start: Tri = count === 0 ? 'none' : count === movies.length ? 'all' : 'some';
+          return { key: l.id, name: l.name, existing: true, count, start, now: start };
+        })
+        .sort((a, b) => b.count - a.count || collator.compare(a.name, b.name));
       return;
     }
     const field: IdField = k === 'tags' ? 'tagIds' : 'genreIds';
@@ -167,6 +188,44 @@
     });
   }
 
+  async function saveLists() {
+    addDraft();
+    // A list is one record: just after opening the app, get another device's newer changes to it first.
+    if (!sync.settled) await sync.fresh();
+    const ids = fresh().map((m) => m.id);
+    const created: MovieList[] = [];
+    const edits: ListEdit[] = [];
+    for (const r of changed) {
+      const list = r.existing ? library.list(r.key) : undefined;
+      if (!r.existing) created.push(newList(r.name, {}, ids));
+      else if (list && r.now === 'all') edits.push({ list, add: ids });
+      else if (list && r.now === 'none') edits.push({ list, remove: ids });
+    }
+    const change = editLists(edits);
+    if (!change.records.length && !created.length) {
+      toasts.show(total === 1 ? 'Nothing to change: it was like that already.' : 'Nothing to change: they were like that already.');
+      return;
+    }
+    if (created.length) await library.put('lists', created);
+    const undoEdits = await library.changeLists(change);
+    const added = [...created, ...edits.filter((e) => e.add).map((e) => e.list)];
+    const removed = edits.filter((e) => e.remove).map((e) => e.list);
+    const text =
+      added.length === 1 && !removed.length
+        ? `Added ${which} to “${added[0].name}”.`
+        : removed.length === 1 && !added.length
+          ? `Took ${which} off “${removed[0].name}”.`
+          : `Changed the lists of ${which}.`;
+    showDone(text, async () => {
+      await undoEdits();
+      // A list made by this change goes again, unless something else was put on it by now.
+      const unchanged = created
+        .map((c) => library.list(c.id))
+        .filter((l): l is MovieList => !!l && l.entries.every((e) => ids.includes(e.movieId)));
+      if (unchanged.length) await library.remove('lists', unchanged);
+    });
+  }
+
   async function saveSeries() {
     let id: string | undefined;
     let name = '';
@@ -205,6 +264,7 @@
     saving = true;
     try {
       if (kind === 'series') await saveSeries();
+      else if (kind === 'lists') await saveLists();
       else await saveNames(kind);
       onclose();
     } catch (e) {
@@ -264,7 +324,13 @@
       </label>
     {/if}
   {:else if kind}
-    <p class="small muted flat">Tick to add to all of them, untick to take off all of them. A dash means some have it: leave it to keep them as they are.</p>
+    {#if kind === 'lists' && total === 1}
+      <p class="small muted flat">Tick a list to add it there (at the end), untick to take it off.</p>
+    {:else if kind === 'lists'}
+      <p class="small muted flat">Tick to add all of them (at the end), untick to take all of them off. A dash means some are on it: leave it to keep them as they are.</p>
+    {:else}
+      <p class="small muted flat">Tick to add to all of them, untick to take off all of them. A dash means some have it: leave it to keep them as they are.</p>
+    {/if}
     <form
       class="add"
       onsubmit={(e) => {
@@ -274,12 +340,17 @@
     >
       <label class="field">
         <span>New {noun}</span>
-        <input bind:value={draft} maxlength="80" autocomplete="off" placeholder={kind === 'tags' ? 'Such as rainy day' : 'Such as Musical'} />
+        <input
+          bind:value={draft}
+          maxlength={kind === 'lists' ? 200 : 80}
+          autocomplete="off"
+          placeholder={kind === 'tags' ? 'Such as rainy day' : kind === 'lists' ? 'Such as Best of 2026' : 'Such as Musical'}
+        />
       </label>
       <button type="submit" class="btn" disabled={!draft.trim()}>Add</button>
     </form>
     {#if rows.length}
-      <ul class="options" aria-label="{kind === 'tags' ? 'Tags' : 'Genres'}">
+      <ul class="options" aria-label={kind === 'tags' ? 'Tags' : kind === 'lists' ? 'Lists' : 'Genres'}>
         {#each rows as r (r.key)}
           <li>
             <button
@@ -287,14 +358,14 @@
               class="option"
               role="checkbox"
               aria-checked={r.now === 'all' ? 'true' : r.now === 'some' ? 'mixed' : 'false'}
-              aria-label="{r.name}: {triLabel(r)}"
+              aria-label={total === 1 ? r.name : `${r.name}: ${triLabel(r)}`}
               onclick={() => cycle(r)}
             >
               <span class="box" class:on={r.now !== 'none'} aria-hidden="true">
                 {#if r.now === 'all'}<Icon name="check" size={14} />{:else if r.now === 'some'}<Icon name="minus" size={14} />{/if}
               </span>
               <span class="name">{r.name}</span>
-              {#if r.now === 'some'}<span class="small muted">{r.count} of {total}</span>{:else if r.now !== r.start}<span class="small muted">{r.now === 'all' ? 'adding' : 'taking off'}</span>{/if}
+              {#if r.now === 'some'}<span class="small muted">{r.count} of {total}</span>{:else if r.now !== r.start}<span class="small muted">{r.now === 'all' ? (r.existing || kind !== 'lists' ? 'adding' : 'new list') : 'taking off'}</span>{/if}
             </button>
           </li>
         {/each}

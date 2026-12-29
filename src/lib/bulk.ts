@@ -1,11 +1,11 @@
-// Changing several movies at once (the Library's Select): tags, genres and series. As in Reading
+// Changing several movies at once (the Library's Select): tags, genres, series and lists. As in Reading
 // Log, each change comes with its undo, which only takes back what the change did, so edits made
 // in between (on another device, or to other fields) are kept.
 import type { Movie } from './types';
 import { plural } from './util';
 
-/** What the Library's Select can change together. */
-export type BulkKind = 'tags' | 'genres' | 'series';
+/** What the Library's Select can change together (lists: lists.ts editLists). */
+export type BulkKind = 'tags' | 'genres' | 'series' | 'lists';
 
 /** The fields that hold a list of ids. */
 export type IdField = 'genreIds' | 'tagIds';

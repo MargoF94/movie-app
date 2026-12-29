@@ -35,9 +35,13 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
 10. **Library:** a tab for each status, and **Sort and filter** for the order and the filters (year watched,
    decade, genre, tag, country, language, your rating, where and which service), each choice showing how many
    movies it leaves. Posters or a list: each device remembers which. **Select** picks several movies to change
-   their tags, genres or series together, with Undo. On a movie's page, a genre or tag shows the Library
+   their tags, genres, series or lists together, with Undo. On a movie's page, a genre or tag shows the Library
    filtered by it; tags are added in Edit details or with Select.
-11. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+11. **Lists:** Library → Lists. Make a list (optionally numbered, as a ranking), add movies from a movie's
+   page (Add to a list) or several at once with Select. On a list, **Edit list** lets you drag movies into
+   order (or use Move up and Move down), write a note for each, take movies off (with Undo), rename or describe
+   it, or delete it (asks first, then Undo).
+12. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.

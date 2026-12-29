@@ -6,8 +6,9 @@ private GitHub repository. No server, no account, no ads. Interface in English; 
 script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
-phase 3 (Logging), people pages and the TMDB bookmark, at https://margof94.github.io/movie-app/.
-Next: phase 4 (Organising), planned below; waiting for the owner's go-ahead.
+phase 3 (Logging), people pages and the TMDB bookmark, and phase 4 step 1 (lists), at
+https://margof94.github.io/movie-app/.
+Next: phase 4 step 2 (browsing: people, series, genres and the rest), planned below.
 
 ---
 
@@ -335,6 +336,27 @@ as the Library's status tabs already have an All.
 - A list is one record (as Reading Log's): if the same list is changed on two devices before they sync, the
   later change wins. A movie deleted from the library is left out of lists shown, but its entry is kept, so
   undoing the deletion puts it back in its place.
+- **As built (Dec 29, 2026):**
+  - `src/lib/lists.ts` holds the changes, all pure: `newList`, `shownEntries`, `editLists` (add at the end / take
+    off, with an undo that only takes back what it did, as bulk.ts), `arrange` (a new order for the shown movies;
+    hidden entries keep their places), `moved`, `setNote`. The store adds `lists`, `list(id)`, `listEntries`,
+    `listsOf(movieId)`, `createList`, `saveList`, `changeLists` and `deleteList` (both return an Undo).
+  - A list's page reads cleanly (numbers when ranked, poster, title, year · director, status line, note in
+    italics, my rating). **Edit list** shows the editing tools, so a phone isn't crowded with them while
+    reading: the name, the description and "Number the movies, as a ranking", saved as each is changed;
+    each movie gets a drag handle (which also takes the arrow keys, Home and End), Move up, Move down, a note
+    box (saved on Enter or leaving it) and Take off (with Undo). **Done** leaves it; **Delete list** asks first,
+    then gives Undo. Each move is read out ("… is now 2 of 4").
+  - Dragging follows the pointer across the page (the row moves under the finger), scrolls near the top and
+    bottom of the screen, and saves when let go. The handle has `touch-action: none`, so the page doesn't
+    scroll instead; a browser check drags with a real touch (and fails without it).
+  - Adding uses Select's sheet (BulkEdit `lists`): from the Library for several movies, and from a movie's page
+    ("Add to a list", or "Change lists" once it's on some) for one, where it reads as plain ticks. A new list can
+    be started in it. A movie page shows the lists it's on, with its number on ranked ones.
+  - Two lists can't have the same name (any capitals): New list says so, with a link to the other one, and a
+    rename to a taken name is refused.
+  - Opening Edit list, or saving lists from the sheet, just after the app opened waits for the first sync
+    (`sync.fresh()`), as Edit details does, since a list is one record.
 
 **Step 2: browsing: people, series and the rest**
 - People (`#/people`): everyone in the library, most watched first (then most movies, then name); a box to find

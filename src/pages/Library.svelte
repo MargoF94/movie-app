@@ -1,5 +1,6 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity';
+  import BrowseNav from '../components/BrowseNav.svelte';
   import BulkEdit from '../components/BulkEdit.svelte';
   import Icon from '../components/Icon.svelte';
   import Modal from '../components/Modal.svelte';
@@ -12,8 +13,8 @@
   import { router } from '../lib/router.svelte';
   import { library } from '../lib/store.svelte';
   import type { Movie, Status } from '../lib/types';
-  import { formatDate, plural } from '../lib/util';
-  import { activeViewing, isFinished, sortViewings } from '../lib/viewings';
+  import { plural } from '../lib/util';
+  import { statusLine } from '../lib/viewings';
 
   // The library: a tab for each status (as in Reading Log), one "Sort and filter" sheet, posters or
   // a list (remembered on this device), and Select to change several movies together. The tab,
@@ -117,18 +118,7 @@
   });
 
   /** The latest finished viewing's day; for a movie being watched, when it was started. */
-  function watchedLine(m: Movie): string {
-    const vs = library.viewingsOf(m.id).filter((v) => !v.deleted);
-    const st = library.status(m.id);
-    if (st === 'watching') {
-      const v = activeViewing(vs);
-      return v?.date ? `Started ${formatDate(v.date)}` : 'Currently watching';
-    }
-    if (st === 'want') return `Added ${formatDate((m.watchlistAt ?? m.createdAt).slice(0, 10))}`;
-    const last = sortViewings(vs.filter(isFinished)).at(-1);
-    if (last) return last.date ? `Watched ${formatDate(last.date)}` : 'Watched';
-    return STATUS_LABEL[st];
-  }
+  const watchedLine = (m: Movie) => statusLine(m, library.viewingsOf(m.id), library.status(m.id));
 
   const directors = (m: Movie) =>
     (m.directorIds ?? [])
@@ -187,6 +177,7 @@
     <button type="button" class="btn small" onclick={() => (selecting = true)} disabled={!library.movies.length}>Select</button>
   {/if}
 </div>
+{#if !selecting}<BrowseNav current="library" />{/if}
 
 <div class="stack" class:with-bar={selecting}>
   <div class="shelves" role="group" aria-label="Status">
@@ -282,6 +273,7 @@
     <button type="button" class="btn small" disabled={!selected.size} onclick={() => (bulk = 'tags')}>Tags</button>
     <button type="button" class="btn small" disabled={!selected.size} onclick={() => (bulk = 'genres')}>Genres</button>
     <button type="button" class="btn small" disabled={!selected.size} onclick={() => (bulk = 'series')}>Series</button>
+    <button type="button" class="btn small" disabled={!selected.size} onclick={() => (bulk = 'lists')}>Lists</button>
   </div>
 {/if}
 
@@ -686,6 +678,8 @@
     gap: 0.5rem;
     align-items: center;
     padding: 0.5rem max(1rem, env(safe-area-inset-right)) 0.5rem max(1rem, env(safe-area-inset-left));
+    overflow-x: auto;
+    scrollbar-width: none;
     background: var(--surface);
     border-top: 1px solid var(--border);
     box-shadow: 0 -6px 18px rgb(0 0 0 / 0.18);

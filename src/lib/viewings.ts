@@ -1,8 +1,9 @@
 // What's worked out from viewings rather than stored: a movie's status, which viewings are
 // rewatches, and how many minutes were watched. Changing a status (transition) works out which
 // viewings to add, change or remove, as Reading Log does with its read-throughs.
+import { STATUS_LABEL } from './constants';
 import type { Movie, Place, Status, Viewing, ViewingOutcome } from './types';
-import { newId } from './util';
+import { formatDate, newId } from './util';
 
 /** Started and not finished yet. */
 export const isWatching = (v: Viewing): boolean => v.outcome === 'watching';
@@ -284,4 +285,20 @@ export function splitFormat(format: string | undefined): { chosen: string[]; oth
 export function joinFormat(chosen: string[], other: string): string | undefined {
   const all = [...FORMATS.filter((f) => chosen.includes(f)), ...other.split(',').map((p) => p.trim()).filter(Boolean)];
   return all.length ? all.join(', ') : undefined;
+}
+
+/**
+ * A movie's status in a few words, for rows in the Library and on lists: when it was last watched,
+ * started or added to the watchlist.
+ */
+export function statusLine(movie: Movie, viewings: Viewing[], status: Status): string {
+  const vs = viewings.filter((v) => !v.deleted);
+  if (status === 'watching') {
+    const v = activeViewing(vs);
+    return v?.date ? `Started ${formatDate(v.date)}` : 'Currently watching';
+  }
+  if (status === 'want') return `Added ${formatDate((movie.watchlistAt ?? movie.createdAt).slice(0, 10))}`;
+  const last = sortViewings(vs.filter(isFinished)).at(-1);
+  if (last) return last.date ? `Watched ${formatDate(last.date)}` : 'Watched';
+  return STATUS_LABEL[status];
 }

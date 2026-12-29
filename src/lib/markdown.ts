@@ -15,3 +15,13 @@ export function renderMarkdown(text: string): string {
   );
   return DOMPurify.sanitize(withSpoilers, { ADD_ATTR: ['tabindex', 'role', 'aria-label'] });
 }
+
+/**
+ * The words of some Markdown, without its marks: for short previews (a list's description on its
+ * card). Parsed in an inert document, so no picture in it is fetched; spoilers stay hidden.
+ */
+export function markdownText(text: string): string {
+  const doc = new DOMParser().parseFromString(renderMarkdown(text), 'text/html');
+  for (const s of doc.querySelectorAll('.spoiler')) s.textContent = '(spoiler)';
+  return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim();
+}

@@ -17,6 +17,9 @@ export async function importSample(page: Page, file = SAMPLE) {
   await expect(page.getByText(/Imported \d+ changes/)).toBeVisible();
 }
 
+/** The latest message at the bottom of the screen with this text. */
+export const toast = (page: Page, text: string) => page.locator('.toast').filter({ hasText: text }).last();
+
 export const phone = (info: TestInfo) => info.project.name.startsWith('phone');
 export const dark = (info: TestInfo) => info.project.name !== 'phone-light';
 

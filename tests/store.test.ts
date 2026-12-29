@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, loadAll, saveRecords } from '../src/lib/db';
 import { library } from '../src/lib/store.svelte';
+import { editLists } from '../src/lib/lists';
 import { emptyCollections } from '../src/lib/merge';
 import type { Movie } from '../src/lib/types';
 import { movie, named, T0, viewing } from './helpers';
@@ -231,5 +232,42 @@ describe('logging and rating', () => {
     await undo();
     expect(library.movie('m1')).toMatchObject({ rating: 3, favorite: true, review: 'Good', reviewSpoiler: true });
     expect(library.movie('m1')).not.toHaveProperty('notes');
+  });
+});
+
+describe('lists', () => {
+  it('makes a list, shows only movies still in the library, and finds the lists a movie is on', async () => {
+    await library.put('movies', [movie('m1'), movie('m2'), movie('m3')]);
+    const best = await library.createList('Best of 2026', { ranked: true }, ['m1', 'm2']);
+    await library.createList('Another', {}, ['m2']);
+    expect(library.lists.map((l) => l.name)).toEqual(['Another', 'Best of 2026']);
+    expect(library.listsOf('m2').map((l) => l.name)).toEqual(['Another', 'Best of 2026']);
+    expect((await loadAll()).lists).toHaveLength(2);
+
+    const undoDelete = await library.deleteMovie(library.movie('m1')!);
+    expect(library.listEntries(library.list(best.id)!).map((e) => e.movieId)).toEqual(['m2']);
+    await undoDelete();
+    expect(library.listEntries(library.list(best.id)!).map((e) => e.movieId)).toEqual(['m1', 'm2']);
+  });
+
+  it('adds and takes off movies with an Undo that keeps a move made since', async () => {
+    await library.put('movies', [movie('m1'), movie('m2'), movie('m3')]);
+    const l = await library.createList('Watch with Sam', {}, ['m1', 'm2', 'm3']);
+    const undo = await library.changeLists(editLists([{ list: library.list(l.id)!, remove: ['m2'] }]));
+    expect(library.list(l.id)!.entries.map((e) => e.movieId)).toEqual(['m1', 'm3']);
+    await library.saveList({ ...library.list(l.id)!, entries: [{ movieId: 'm3' }, { movieId: 'm1' }] });
+    await undo();
+    expect(library.list(l.id)!.entries.map((e) => e.movieId)).toEqual(['m3', 'm2', 'm1']);
+  });
+
+  it('deletes a list with an Undo; its movies stay', async () => {
+    await library.put('movies', [movie('m1')]);
+    const l = await library.createList('Old list', {}, ['m1']);
+    const undo = await library.deleteList(l);
+    expect(library.list(l.id)).toBeUndefined();
+    expect((await loadAll()).lists[0].deleted).toBe(true);
+    expect(library.movie('m1')).toBeTruthy();
+    await undo();
+    expect(library.list(l.id)?.entries).toEqual([{ movieId: 'm1' }]);
   });
 });

@@ -5,8 +5,10 @@ import { defaultSettings } from './constants';
 import * as db from './db';
 import { emptyCollections, mergeCollections, newer } from './merge';
 import { COLLECTION_NAMES } from './types';
-import type { BaseRecord, CollectionName, Collections, Movie, NamedRecord, Settings, Status, Viewing } from './types';
+import type { BaseRecord, CollectionName, Collections, ListEntry, Movie, MovieList, NamedRecord, Settings, Status, Viewing } from './types';
 import type { NewRecords } from './adding';
+import type { Change } from './bulk';
+import { hasMovie, newList, shownEntries } from './lists';
 import { upgradeCollections, upgrades } from './upgrade';
 import { collator, newId, normalize, nowIso, today } from './util';
 import { activeViewing, detailsOf, movieStatus, ratingAfter, sortViewings, transition, type StatusDetails } from './viewings';
@@ -48,6 +50,8 @@ class Library {
   peopleById = $derived(new Map(this.data.people.filter((p) => !p.deleted).map((p) => [p.id, p])));
   genresById = $derived(new Map(this.data.genres.filter((g) => !g.deleted).map((g) => [g.id, g])));
   collectionsById = $derived(new Map(this.data.collections.filter((c) => !c.deleted).map((c) => [c.id, c])));
+  /** My lists, A to Z. */
+  lists = $derived(this.data.lists.filter((l) => !l.deleted).sort((a, b) => collator.compare(a.name, b.name)));
 
   settings = $derived<Settings>(
     this.data.settings.find((s) => s.id === 'settings' && !s.deleted) ?? defaultSettings(''),
@@ -264,6 +268,48 @@ class Library {
     const undo = this.#undoFor([['movies', [movie]], ['viewings', viewings]]);
     await this.remove('viewings', viewings);
     await this.remove('movies', [movie]);
+    return undo;
+  }
+
+  // ---- lists ---------------------------------------------------------------------
+
+  list(id: string): MovieList | undefined {
+    return this.lists.find((l) => l.id === id);
+  }
+
+  /** A list's movies as shown, in order: those still in the library, each once. */
+  listEntries(list: MovieList): ListEntry[] {
+    return shownEntries(list, (id) => this.moviesById.has(id));
+  }
+
+  /** The lists a movie is on. */
+  listsOf(movieId: string): MovieList[] {
+    return this.lists.filter((l) => hasMovie(l, movieId));
+  }
+
+  async createList(name: string, fields: { description?: string; ranked?: boolean } = {}, movieIds: string[] = []): Promise<MovieList> {
+    const list = newList(name, fields, movieIds);
+    await this.put('lists', [list]);
+    return list;
+  }
+
+  /** Saves a list as given (a new order, a note, its name…). */
+  async saveList(list: MovieList): Promise<void> {
+    await this.put('lists', [list]);
+  }
+
+  /** Saves movies added to or taken off lists (lists.ts editLists). Returns an Undo. */
+  async changeLists(change: Change<MovieList>): Promise<Undo> {
+    await this.put('lists', change.records);
+    return async () => {
+      await this.put('lists', change.undo((id) => this.data.lists.find((l) => l.id === id)));
+    };
+  }
+
+  /** Deletes a list; its movies stay in the library. Returns an Undo. */
+  async deleteList(list: MovieList): Promise<Undo> {
+    const undo = this.#undoFor([['lists', [list]]]);
+    await this.remove('lists', [list]);
     return undo;
   }
 

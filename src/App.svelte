@@ -12,6 +12,8 @@
   import Add from './pages/Add.svelte';
   import Home from './pages/Home.svelte';
   import Library from './pages/Library.svelte';
+  import ListPage from './pages/ListPage.svelte';
+  import ListsPage from './pages/ListsPage.svelte';
   import MovieForm from './pages/MovieForm.svelte';
   import MoviePage from './pages/MoviePage.svelte';
   import PersonPage from './pages/PersonPage.svelte';
@@ -131,6 +133,10 @@
       {#key seg[1]}<MoviePage id={seg[1]} />{/key}
     {:else if seg[0] === 'person' && seg[1]}
       {#key seg[1]}<PersonPage id={seg[1]} />{/key}
+    {:else if seg[0] === 'lists'}
+      <ListsPage />
+    {:else if seg[0] === 'list' && seg[1]}
+      {#key seg[1]}<ListPage id={seg[1]} />{/key}
     {:else if seg[0] === 'diary'}
       <ComingSoon title="Diary" icon="diary" text="A calendar of what you watched, with a small poster on each day, and a list by month." />
     {:else if seg[0] === 'stats'}

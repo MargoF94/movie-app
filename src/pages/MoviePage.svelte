@@ -4,6 +4,7 @@
   import StarRating, { ratingText } from '../components/StarRating.svelte';
   import StatusMenu from '../components/StatusMenu.svelte';
   import TextDialog from '../components/TextDialog.svelte';
+  import BulkEdit from '../components/BulkEdit.svelte';
   import ViewingDialog from '../components/ViewingDialog.svelte';
   import { countryName, languageName, PLACE_LABEL } from '../lib/constants';
   import { renderMarkdown } from '../lib/markdown';
@@ -73,6 +74,16 @@
 
   // ---- its series: where it stands among the series' movies in the library ----
   const series = $derived(movie && collection ? placeInSeries(library.movies, movie) : undefined);
+  /** The lists it's on, with its number on ranked ones. */
+  const onLists = $derived(
+    movie
+      ? library.listsOf(movie.id).map((list) => {
+          const at = library.listEntries(list).findIndex((e) => e.movieId === movie!.id);
+          return { list, place: list.ranked && at >= 0 ? at + 1 : undefined };
+        })
+      : [],
+  );
+  let listsOpen = $state(false);
   const seriesLine = $derived.by(() => {
     if (!movie || !series) return '';
     const have = series.movies.length;
@@ -312,6 +323,24 @@
         {/if}
       </section>
 
+      <section class="stack tight" aria-labelledby="lists-h">
+        <div class="head">
+          <h2 id="lists-h">Lists</h2>
+          {#if onLists.length}
+            <button type="button" class="btn ghost small" onclick={() => (listsOpen = true)}><Icon name="edit" size={16} /> Change lists</button>
+          {/if}
+        </div>
+        {#if onLists.length}
+          <p class="flat row">
+            {#each onLists as l (l.list.id)}
+              <a class="btn small" href="#/list/{l.list.id}"><Icon name="list" size={16} /> {l.list.name}{#if l.place}<span class="muted">· No. {l.place}</span>{/if}</a>
+            {/each}
+          </p>
+        {:else}
+          <p class="flat"><button type="button" class="btn" onclick={() => (listsOpen = true)}><Icon name="plus" size={18} /> Add to a list</button></p>
+        {/if}
+      </section>
+
       {#if movie.overview}
         <section class="stack tight" aria-labelledby="about-h">
           <h2 id="about-h">About</h2>
@@ -401,6 +430,8 @@
         <button type="button" class="btn ghost danger" onclick={remove}><Icon name="trash" size={18} /> Delete movie</button>
       </div>
     </article>
+
+    <BulkEdit kind={listsOpen ? 'lists' : null} ids={[movie.id]} onclose={() => (listsOpen = false)} />
 
     <TextDialog
       open={writing !== null}
