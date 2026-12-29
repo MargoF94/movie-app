@@ -18,39 +18,41 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    Add it as **Watched** (it asks which day), **Currently watching** or **Want to watch**.
    **Settings → Add from TMDB** has a bookmark that opens this for the movie page you're on (TMDB, IMDb,
    Letterboxd or Wikipedia): drag it to the bookmarks bar on a computer, or copy it into Safari on iPhone.
-5. **Statuses:** on a movie's page, the status button changes it: Want to watch, Currently watching, Watched,
+5. **Home** shows what you're watching, the movies you watched in the last 12 months (newest first; **Show
+   all** when there are more than 12), what you added lately, and what's in your library.
+6. **Statuses:** on a movie's page, the status button changes it: Want to watch, Currently watching, Watched,
    Didn't finish (with how far you got), or Watched it again. Every viewing is listed there to edit or delete,
    and the Library has a tab for each status.
-6. **Logging:** **Log a viewing** on a movie's page logs it for today at your usual place (Settings), in one tap;
+7. **Logging:** **Log a viewing** on a movie's page logs it for today at your usual place (Settings), in one tap;
    **Add details** in the message that follows adds where, who with, the format, your rating that day and a note.
    Services, cinemas and the people you watch with are offered in dropdowns once you've used them.
-7. **Rating and reviews:** half stars from ½ to 5 (tap a star's left or right half; tap again to clear). The
+8. **Rating and reviews:** half stars from ½ to 5 (tap a star's left or right half; tap again to clear). The
    movie's rating is what you think now; each viewing keeps the rating from that day. Reviews and notes take
    Markdown, with `||spoilers||` hidden until tapped, and a review can be hidden whole. The heart marks a favourite.
-8. **People:** every director, writer and actor on a movie's page opens their page: their movies in your
+9. **People:** every director, writer and actor on a movie's page opens their page: their movies in your
    library by role, how many you've watched and your average rating, and (for people on Wikidata) a short bio,
    a photo and their other movies, which you can add from there.
-9. **A movie's page** takes its poster's colour: a soft wash behind the top, and links and buttons in a shade of
+10. **A movie's page** takes its poster's colour: a soft wash behind the top, and links and buttons in a shade of
    it (a drawn poster colours the wash only). A movie in a series shows the previous and next ones in your library.
-10. **Library:** a tab for each status, and **Sort and filter** for the order and the filters (year watched,
+11. **Library:** a tab for each status, and **Sort and filter** for the order and the filters (year watched,
    decade, genre, tag, country, language, your rating, where and which service), each choice showing how many
    movies it leaves. Posters or a list: each device remembers which. **Select** picks several movies to change
    their tags, genres, series or lists together, with Undo. On a movie's page, a genre or tag shows the Library
    filtered by it; tags are added in Edit details or with Select.
-11. **Lists:** Library → Lists. Make a list (optionally numbered, as a ranking), add movies from a movie's
+12. **Lists:** Library → Lists. Make a list (optionally numbered, as a ranking), add movies from a movie's
    page (Add to a list) or several at once with Select. On a list, **Edit list** lets you drag movies into
    order (or use Move up and Move down), write a note for each, take movies off (with Undo), rename or describe
    it, or delete it (asks first, then Undo).
-12. **Browsing:** the row of links at the top of the Library. **People**: everyone in your movies, most watched
+13. **Browsing:** the row of links at the top of the Library. **People**: everyone in your movies, most watched
    first (or A to Z), one role at a time, found by name in any script. **Series**: each series with how many
    you have and have watched; a series' page lists its movies in order, takes notes, and (for series on
    Wikidata) shows the rest of the series to add. A movie's series name opens it. **Genres**, **Tags**,
    **Countries**, **Languages** and **Decades** each list theirs with counts and open the Library filtered.
-13. **Diary:** a month calendar with a small poster on each day you watched something (Previous, Next and
+14. **Diary:** a month calendar with a small poster on each day you watched something (Previous, Next and
    Today; the arrow keys work too), or a list by month, newest first. Tap a day to see what you watched, edit
    a viewing, or **Log a viewing on this day**: pick a movie from your library (the watchlist first), or
    **Find a new movie** to add one watched that day. Weeks start on the day set in Settings.
-14. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+15. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.

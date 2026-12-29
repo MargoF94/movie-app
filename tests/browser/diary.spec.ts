@@ -3,7 +3,7 @@
 // Wikidata), and the list by month. With the made-up library; the clock is set to Dec 29, 2026.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fakeWiki, importSample, SAMPLE, smallTargets, toast, watchErrors } from './helpers';
+import { fakeWiki, importFile, importSample, SAMPLE, smallTargets, toast, watchErrors } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-29T12:00:00'));
@@ -301,12 +301,7 @@ test('a long diary shows 100 viewings at a time', async ({ page }, info) => {
   }
   const file = info.outputPath('long-library.json');
   writeFileSync(file, JSON.stringify(data));
-  await page.goto('./#/settings');
-  await page.locator('input[type=file]').setInputFiles(file);
-  const dialog = page.getByRole('dialog', { name: 'Import this backup?' });
-  await expect(dialog).toContainText('158 viewings');
-  await dialog.getByRole('button', { name: 'Import' }).click();
-  await expect(page.getByText(/Imported \d+ changes/)).toBeVisible();
+  await importFile(page, file, '158 viewings');
 
   await page.goto('./#/diary?view=list');
   const rows = main(page).getByRole('listitem');

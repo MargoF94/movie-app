@@ -3,12 +3,13 @@
   import Poster from '../components/Poster.svelte';
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
+  import { watchedLately } from '../lib/home';
   import type { Movie, Status, Viewing } from '../lib/types';
-  import { formatDate, plural } from '../lib/util';
+  import { formatDate, plural, today } from '../lib/util';
   import { activeViewing } from '../lib/viewings';
 
-  // The first version of Home: getting set up, what I'm watching and what's in the library. Its
-  // other sections (recently watched, watchlist picks, goal, pinned movies) come with later steps.
+  // Home: getting set up, what I'm watching, what I watched in the last 12 months (newest first) and
+  // what's in the library. Its other sections (watchlist picks, goal, pinned movies) come later.
   const count = (st: Status) => library.movies.filter((m) => library.status(m.id) === st).length;
   const recent = $derived(library.movies.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6));
   const watching = $derived(
@@ -17,6 +18,13 @@
       .map((m) => ({ movie: m, viewing: activeViewing(library.viewingsOf(m.id))! }))
       .sort((a, b) => b.viewing.createdAt.localeCompare(a.viewing.createdAt)),
   );
+  // Watched in the last 12 months: each movie once, on its latest viewing. The newest 12 first, the
+  // rest with Show all, so Home stays short after a busy year.
+  const FIRST = 12;
+  const lately = $derived(watchedLately(library.viewings, (id) => library.moviesById.get(id), today()));
+  let showAll = $state(false);
+  const latelyShown = $derived(showAll ? lately : lately.slice(0, FIRST));
+
   /** “Since Dec 20, 2026, up to 40 of 108 min”. */
   function progress(m: Movie, v: Viewing): string {
     const since = v.date ? `Since ${formatDate(v.date)}` : 'Started';
@@ -62,6 +70,33 @@
           </li>
         {/each}
       </ul>
+    </section>
+  {/if}
+
+  {#if lately.length}
+    <section class="stack tight" aria-labelledby="lately-h">
+      <div class="row">
+        <h2 id="lately-h">Watched in the last 12 months</h2>
+        <span class="small muted more">{plural(lately.length, 'movie')}</span>
+      </div>
+      <ul class="recent lately">
+        {#each latelyShown as w (w.movie.id)}
+          <li>
+            <a href="#/movie/{w.movie.id}">
+              <Poster movie={w.movie} width="100%" />
+              <span class="small title">{w.movie.title}</span>
+              <span class="small muted when">{formatDate(w.date)}</span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+      {#if lately.length > FIRST}
+        <p class="flat">
+          <button type="button" class="btn small" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
+            {showAll ? 'Show fewer' : `Show all ${lately.length}`}
+          </button>
+        </p>
+      {/if}
     </section>
   {/if}
 
@@ -244,6 +279,11 @@
   .title {
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lately .when {
+    margin-top: -0.25rem;
     white-space: nowrap;
   }
 

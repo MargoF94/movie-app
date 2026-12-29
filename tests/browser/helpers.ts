@@ -17,6 +17,16 @@ export async function importSample(page: Page, file = SAMPLE) {
   await expect(page.getByText(/Imported \d+ changes/)).toBeVisible();
 }
 
+/** Imports a changed copy of the made-up library from Settings; the preview must say `expected` ("22 movies"). */
+export async function importFile(page: Page, file: string, expected: string) {
+  await page.goto('./#/settings');
+  await page.locator('input[type=file]').setInputFiles(file);
+  const dialog = page.getByRole('dialog', { name: 'Import this backup?' });
+  await expect(dialog).toContainText(expected);
+  await dialog.getByRole('button', { name: 'Import' }).click();
+  await expect(page.getByText(/Imported \d+ changes/)).toBeVisible();
+}
+
 /** The latest message at the bottom of the screen with this text. */
 export const toast = (page: Page, text: string) => page.locator('.toast').filter({ hasText: text }).last();
 

@@ -7,7 +7,8 @@ script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
 phase 3 (Logging), people pages and the TMDB bookmark, and phase 4 steps 1 (lists), 2 (browsing) and 3 (the
-diary), at https://margof94.github.io/movie-app/.
+diary), and on Home the movies watched in the last 12 months (asked for Dec 29, 2026), at
+https://margof94.github.io/movie-app/.
 Next: phase 4 step 4 (search), planned below.
 
 ---
@@ -157,6 +158,11 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
    (1) lists; (2) browsing: people, series, genres and the rest; (3) the diary; (4) search.
 5. **Stats, goals, Home:** stats for any period with a table view under every chart, yearly goal and pace,
    Home sections I choose and order.
+   - Built early (asked for Dec 29, 2026): Home's **Watched in the last 12 months**, after Currently watching:
+     each movie watched to the end once, on its latest viewing, newest first, with its day; the newest 12, then
+     Show all. Stopped viewings, ones in progress and ones without a day are left out (`watchedLately` in
+     home.ts, unit-tested; browser checks with the clock set). It becomes one of the sections to choose and
+     order in phase 5.
 6. **Imports:** Letterboxd ZIP and IMDb CSVs, with a preview, matching to Wikidata in small, slow batches
    (IMDb ids match exactly; Letterboxd rows by title and year), confirming unsure matches, safe to run again.
 
