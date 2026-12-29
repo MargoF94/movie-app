@@ -67,7 +67,10 @@ test('Stats counts this year: numbers, charts with tables, top lists that open t
   expect(await fill(0)).toBe(dark(info) ? 'rgb(147, 128, 208)' : 'rgb(103, 80, 164)');
   expect(await fill(1)).toBe(dark(info) ? 'rgb(196, 127, 63)' : 'rgb(176, 103, 42)');
 
-  // A column's numbers: tapped on a phone (a second tap hides them), pointed at with a mouse.
+  // A column's numbers: tapped on a phone (a second tap hides them), pointed at with a mouse. The chart
+  // is brought to the middle of the screen first, as a person would scroll to it: a column half under
+  // the tab bar would get the tap on the tab (it did with GitHub's taller fonts).
+  await months.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const tip = months.locator('.tip');
   const march = months.locator('rect.hit').nth(2);
   if (phone(info)) await march.tap();
