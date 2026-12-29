@@ -9,7 +9,7 @@ Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (
 phase 3 (Logging), people pages and the TMDB bookmark, phase 4 (Organising: lists, browsing, the diary and
 search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), and phase 5 (Stats, the
 yearly goal, a Home I choose), at https://margof94.github.io/movie-app/.
-Next: phase 6 (imports from Letterboxd and IMDb).
+Next: phase 6 (imports from Letterboxd and IMDb), planned below.
 
 ---
 
@@ -149,14 +149,14 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
    status counts on Home. Tests: 120 unit tests (status rules, every change between statuses, Undo); 39 browser
    checks (new: status menu by keyboard and touch, finishing on another day, a rewatch, Didn't finish with
    minutes, editing and deleting a viewing, tabs that fit across a phone).
-3. **Logging:** statuses, the watchlist and viewings with edit/delete + Undo are done (above). The rest, in
+3. ✅ **Logging:** statuses, the watchlist and viewings with edit/delete + Undo are done (above). The rest, in
    three steps, each published on its own (details below): (1) logging a viewing in one tap with details,
    ratings, reviews; (2) the Library: list view, filters, sorting, editing several movies together; (3) the
    movie page's look: poster colour behind it, previous/next in a series.
-4. **Organising:** lists (drag or up/down, notes, ranking), tags, people pages, collections, Browse, Diary
+4. ✅ **Organising:** lists (drag or up/down, notes, ranking), tags, people pages, collections, Browse, Diary
    (month calendar with posters, list by month). In four steps, each published on its own (details below):
    (1) lists; (2) browsing: people, series, genres and the rest; (3) the diary; (4) search.
-5. **Stats, goals, Home:** stats for any period with a table view under every chart, yearly goal and pace,
+5. ✅ **Stats, goals, Home:** stats for any period with a table view under every chart, yearly goal and pace,
    Home sections I choose and order.
    - Built early (asked for Dec 29, 2026): Home's **Watched in the last 12 months**, after Currently watching:
      each movie watched to the end once, on its latest viewing, newest first, with its day; the newest 12, then
@@ -568,6 +568,53 @@ What counts, the same on Stats, for the goal and on Home:
     sheet, so its Undo can be tapped) and says so, with Undo. Just after opening the app it waits for the first
     sync, so it can't overwrite a newer choice made on another device.
   - The goal section shows its card even with no goal yet (a button to set one); it can be hidden.
+
+### Phase 6: Imports from Letterboxd and IMDb (plan, Dec 29, 2026)
+
+In two steps, each published on its own: (1) Letterboxd, (2) IMDb. Letterboxd first: its diary has the days
+I watched; IMDb only has ratings. What step 1 builds (the page, finding movies, checking matches) step 2 reuses.
+
+**Every import**
+- Settings → **Import from Letterboxd or IMDb** opens a page of its own (`#/import`): choose the file there.
+- It all happens on the device. To find each movie, only its title and year (or IMDb id) go to Wikidata;
+  ratings, dates, reviews and lists go nowhere but my own library (and my private `movie-data` by sync).
+- **Preview first:** what the file has, what's new, what's already in the library, and what's skipped (TV
+  shows, anything it can't read). Nothing is saved before **Import**; a button offers a backup download first.
+- **Finding the movies:** sure matches go in by themselves (an IMDb id Wikidata knows, or the same title and
+  year). The rest are listed to check: the best guess with its poster and year, other likely ones, Search
+  again, Type it in myself (with the file's title and year), or Skip. It shows how far it has got; choosing
+  the same file again continues where it stopped (big libraries take a few minutes).
+- **Already in the library:** not added again. Only what's missing is added to them: viewings on days not
+  logged yet, and a rating, review or tags where Movie Log has none. Nothing already here is changed or removed.
+- **Safe to run again:** the same file twice adds nothing twice (each Letterboxd diary entry keeps its own
+  link; IMDb has one rating per movie).
+- **After:** what was imported, with **Undo this import** (while on the page). Like other edits, the save
+  waits for the latest from my other devices first.
+- Neither site records where I watched, so imported viewings have no place; I can add it later.
+- The files are read by their column names, and the preview says what it couldn't read, so a change on
+  Letterboxd's or IMDb's side can't lose anything silently. (The exact layouts couldn't be checked from the
+  build machine: their help pages can't be reached from it. Checks use made-up files in the known layout.)
+
+**Step 1: Letterboxd**
+- The file: the Letterboxd website, Settings → Data → Export your data. It downloads a ZIP; choose it as it is
+  (no need to unzip).
+- **Diary:** each entry becomes a viewing on the day I watched, with the rating I gave that day.
+- **Rewatches:** an entry marked as a rewatch, with no earlier viewing known, gets an earlier viewing with no
+  day before it, so Stats counts it as a rewatch, as Letterboxd does.
+- **Watched without a diary entry:** one viewing with no day ("Day not known").
+- **Ratings:** my current rating of each movie. **Tags:** tags on the movie.
+- **Reviews:** the newest becomes the movie's review; older ones stay with the viewings they were written
+  for, as their notes.
+- **Watchlist:** Want to watch, from the day added. **Lists:** my lists, in order, with each movie's note.
+- Liked films (hearts), if the export has them, become favourites. Each movie keeps its Letterboxd link.
+
+**Step 2: IMDb**
+- The files: on the IMDb website, Export on my Ratings page and on my Watchlist (exact steps when it's built).
+- **Ratings:** 1 to 10, halved into stars (7 → 3½ stars, 1 → ½ star). Each rated movie is Watched, with a
+  viewing with no day, or on the day I rated it if I tick **Use the day I rated it as the day I watched it**.
+- **Watchlist:** Want to watch, from the day added. Other IMDb lists, exported the same way, become lists.
+- TV shows and episodes are skipped (TV comes later); TV movies and shorts come in as movies.
+- IMDb ids find movies exactly; ones Wikidata doesn't know get a title search, to check as in step 1.
 
 ## 6. Not possible / changed
 
