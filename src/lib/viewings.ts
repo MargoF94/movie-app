@@ -302,3 +302,8 @@ export function statusLine(movie: Movie, viewings: Viewing[], status: Status): s
   if (last) return last.date ? `Watched ${formatDate(last.date)}` : 'Watched';
   return STATUS_LABEL[status];
 }
+
+/** The movies watched all the way through at least once. */
+export function watchedMovieIds(viewings: Viewing[]): Set<string> {
+  return new Set(viewings.filter((v) => !v.deleted && isFinished(v)).map((v) => v.movieId));
+}

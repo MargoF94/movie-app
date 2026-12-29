@@ -1,7 +1,7 @@
 // A person's movies in the library: by role, with counts and my average rating. Roles come from
 // the movies (directorIds, writerIds, cast), never stored on the person.
-import type { Movie, Viewing } from './types';
-import { collator } from './util';
+import type { Movie, Person, Viewing } from './types';
+import { collator, normalize } from './util';
 import { isFinished } from './viewings';
 
 export type Role = 'director' | 'writer' | 'cast';
@@ -55,7 +55,59 @@ export function personStats(credits: Record<Role, LibraryCredit[]>, viewings: Vi
   const movies = [...new Map(ROLES.flatMap((r) => credits[r]).map((c) => [c.movie.id, c.movie])).values()];
   const ids = new Set(movies.map((m) => m.id));
   const watched = new Set(viewings.filter((v) => !v.deleted && ids.has(v.movieId) && isFinished(v)).map((v) => v.movieId));
+  return { movies: movies.length, watched: watched.size, ...ratingsOf(movies) };
+}
+
+/** How many of these movies I rated, and my average rating of them to one decimal. */
+export function ratingsOf(movies: Movie[]): { rated: number; average?: number } {
   const ratings = movies.map((m) => m.rating).filter((r): r is number => typeof r === 'number' && r > 0);
   const average = ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : undefined;
-  return { movies: movies.length, watched: watched.size, rated: ratings.length, average };
+  return { rated: ratings.length, average };
+}
+
+export interface PersonRow extends PersonStats {
+  person: Person;
+  /** Their roles in my movies, in the usual order. */
+  roles: Role[];
+}
+
+/**
+ * Everyone in my movies, with their roles, counts and my average rating: most watched first, then
+ * most movies, then by name.
+ */
+export function peopleIndex(movies: Movie[], watched: Set<string>, people: Map<string, Person>): PersonRow[] {
+  const found = new Map<string, { roles: Set<Role>; movies: Map<string, Movie> }>();
+  const note = (personId: unknown, role: Role, m: Movie) => {
+    if (typeof personId !== 'string') return;
+    const f = found.get(personId) ?? { roles: new Set<Role>(), movies: new Map<string, Movie>() };
+    f.roles.add(role);
+    f.movies.set(m.id, m);
+    found.set(personId, f);
+  };
+  for (const m of movies) {
+    if (m.deleted) continue;
+    for (const id of m.directorIds ?? []) note(id, 'director', m);
+    for (const id of m.writerIds ?? []) note(id, 'writer', m);
+    for (const c of m.cast ?? []) note(c?.personId, 'cast', m);
+  }
+  const rows: PersonRow[] = [];
+  for (const [id, f] of found) {
+    const person = people.get(id);
+    if (!person || person.deleted) continue;
+    const list = [...f.movies.values()];
+    rows.push({
+      person,
+      roles: ROLES.filter((r) => f.roles.has(r)),
+      movies: list.length,
+      watched: list.filter((m) => watched.has(m.id)).length,
+      ...ratingsOf(list),
+    });
+  }
+  return rows.sort((a, b) => b.watched - a.watched || b.movies - a.movies || collator.compare(a.person.name, b.person.name));
+}
+
+/** Whether a name, in any script it's known in, has this text in it. */
+export function nameMatches(person: Person, query: string): boolean {
+  const q = normalize(query);
+  return !q || [person.name, ...(person.altNames ?? [])].some((n) => typeof n === 'string' && normalize(n).includes(q));
 }

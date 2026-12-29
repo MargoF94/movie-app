@@ -1,6 +1,6 @@
 // A series (franchise) as far as it's in the library: its movies in order, and a movie's
 // neighbours, for "Previous" and "Next" on the movie page.
-import type { Movie } from './types';
+import type { Movie, MovieCollection } from './types';
 import { collator } from './util';
 
 /** Missing values last; otherwise smaller first. */
@@ -45,4 +45,33 @@ export function placeInSeries(movies: Movie[], movie: Movie): SeriesPlace | unde
   const index = list.findIndex((m) => m.id === movie.id);
   if (index < 0) return undefined;
   return { movies: list, index, previous: list[index - 1], next: list[index + 1] };
+}
+
+export interface SeriesRow {
+  collection: MovieCollection;
+  /** Its movies in the library, in order. */
+  movies: Movie[];
+  /** How many those are. */
+  have: number;
+  /** Of those, watched all the way through. */
+  watched: number;
+  /** How many there are in all, when known (and not fewer than I have). */
+  total?: number;
+}
+
+/** Every series with movies in the library, A to Z. */
+export function seriesIndex(movies: Movie[], collections: Iterable<MovieCollection>, watched: Set<string>): SeriesRow[] {
+  const groups = new Map<string, Movie[]>();
+  for (const m of movies) {
+    if (m.deleted || !m.collectionId) continue;
+    groups.set(m.collectionId, [...(groups.get(m.collectionId) ?? []), m]);
+  }
+  const rows: SeriesRow[] = [];
+  for (const c of collections) {
+    const list = groups.get(c.id);
+    if (c.deleted || !list?.length) continue;
+    const total = typeof c.totalCount === 'number' && c.totalCount >= list.length ? c.totalCount : undefined;
+    rows.push({ collection: c, movies: seriesMovies(list, c.id), have: list.length, watched: list.filter((m) => watched.has(m.id)).length, total });
+  }
+  return rows.sort((a, b) => collator.compare(a.collection.name, b.collection.name));
 }

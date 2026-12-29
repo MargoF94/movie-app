@@ -1,16 +1,31 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { BROWSE_KINDS } from '../lib/browse';
+
   // The row of links at the top of the Library and its pages (as in Reading Log's BrowseNav).
-  // People, series, genres and the rest join it in the next step. Scrolls sideways when it's wider
-  // than the screen.
-  let { current }: { current: 'library' | 'lists' } = $props();
+  // Scrolls sideways when it's wider than the screen, with the page that's open brought into view.
+  let { current }: { current: string } = $props();
 
   const LINKS = [
     { href: '#/library', label: 'Movies', key: 'library' },
     { href: '#/lists', label: 'Lists', key: 'lists' },
-  ] as const;
+    { href: '#/people', label: 'People', key: 'people' },
+    { href: '#/series', label: 'Series', key: 'series' },
+    ...BROWSE_KINDS.map((k) => ({ href: `#/browse/${k.path}`, label: k.label, key: k.path })),
+  ];
+
+  let nav: HTMLElement;
+
+  // On a phone the later links start off-screen: show the open one, without moving the page.
+  onMount(() => {
+    const on = nav.querySelector<HTMLElement>('a.on');
+    if (!on) return;
+    const left = on.offsetLeft - nav.offsetLeft;
+    if (left + on.offsetWidth > nav.clientWidth) nav.scrollLeft = left - (nav.clientWidth - on.offsetWidth) / 2;
+  });
 </script>
 
-<nav class="browse-nav" aria-label="Browse your library">
+<nav class="browse-nav" aria-label="Browse your library" bind:this={nav}>
   {#each LINKS as l (l.key)}
     <a href={l.href} class:on={current === l.key} aria-current={current === l.key ? 'page' : undefined}><span>{l.label}</span></a>
   {/each}

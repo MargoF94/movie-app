@@ -4,6 +4,7 @@ import {
   fetchFilmography,
   fetchMovie,
   fetchPersonInfo,
+  fetchSeries,
   LOOKUP_UNREACHABLE,
   LookupError,
   lookupLink,
@@ -385,5 +386,32 @@ describe('a person’s movies and bio', () => {
     expect(photoFromSummary({ thumbnail: { source: 'https://example.com/x.jpg', width: 1, height: 1 } })).toBeUndefined();
     expect(photoFromSummary({ thumbnail: { source: 'http://upload.wikimedia.org/x.jpg', width: 1, height: 1 } })).toBeUndefined();
     expect(photoFromSummary(undefined)).toBeUndefined();
+  });
+});
+
+describe('a series’ movies', () => {
+  it('finds the films that are part of it, oldest first, with small posters', async () => {
+    const calls = fake({
+      search: (q) => (q.startsWith('haswbstatement:P179=Q900500 ') ? ['Q900001', 'Q900011', 'Q900012'] : []),
+      thumbs: { 'Orbit (1997 film)': 'https://upload.wikimedia.org/x/120px-Orbit.jpg' },
+    });
+    const { parts, more } = await fetchSeries('Q900500');
+    expect(parts.map((c) => [c.wikidataId, c.year])).toEqual([
+      ['Q900011', 1997],
+      ['Q900012', 2012],
+      ['Q900001', 2019],
+    ]);
+    expect(parts[0].thumbnail).toBe('https://upload.wikimedia.org/x/120px-Orbit.jpg');
+    expect(more).toBe(false);
+    const searches = calls.filter((u) => u.searchParams.get('list') === 'search').map((u) => u.searchParams.get('srsearch'));
+    expect(searches).toEqual([`haswbstatement:P179=Q900500 ${FILM_FILTER}`]);
+  });
+
+  it('says when there are more, and asks nothing for an id that isn’t Wikidata’s', async () => {
+    fake({ search: () => ['Q900001'], total: () => 80 });
+    expect((await fetchSeries('Q900500')).more).toBe(true);
+    const calls = fake();
+    expect(await fetchSeries('c-orbit')).toEqual({ parts: [], more: false });
+    expect(calls).toHaveLength(0);
   });
 });

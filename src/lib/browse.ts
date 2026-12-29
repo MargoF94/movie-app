@@ -160,3 +160,49 @@ export function sortMovies(list: Movie[], sort: SortKey, reversed: boolean, ctx:
     return c * dir || collator.compare(sortTitle(a.title), sortTitle(b.title));
   });
 }
+
+// ---- browsing: Genres, Tags, Countries, Languages, Decades ------------------------------------
+// Each lists its values with how many movies have them; each opens the Library filtered by it.
+
+export type BrowseKind = 'genre' | 'tag' | 'country' | 'language' | 'decade';
+
+export const BROWSE_KINDS: { kind: BrowseKind; path: string; label: string; one: string; many: string; empty: string }[] = [
+  { kind: 'genre', path: 'genres', label: 'Genres', one: 'genre', many: 'genres', empty: 'No genres yet. Movies found on Wikidata bring theirs; you can add them in Edit details.' },
+  { kind: 'tag', path: 'tags', label: 'Tags', one: 'tag', many: 'tags', empty: 'No tags yet. Add them in a movie’s Edit details, or to several movies with Select in the Library.' },
+  { kind: 'country', path: 'countries', label: 'Countries', one: 'country', many: 'countries', empty: 'No countries yet. Movies found on Wikidata bring theirs; you can add them in Edit details.' },
+  { kind: 'language', path: 'languages', label: 'Languages', one: 'language', many: 'languages', empty: 'No languages yet. Movies found on Wikidata bring theirs; you can add them in Edit details.' },
+  { kind: 'decade', path: 'decades', label: 'Decades', one: 'decade', many: 'decades', empty: 'No decades yet: they come from the movies’ years.' },
+];
+
+export interface IndexEntry {
+  /** As the Library's filter has it (a genre's id, a country's code, "1990s"…). */
+  value: string;
+  label: string;
+  movies: number;
+  /** Of those, watched all the way through. */
+  watched: number;
+}
+
+/** A kind's values with their counts: A to Z (decades newest first). Unknown genres and tags are left out. */
+export function browseIndex(movies: Movie[], kind: BrowseKind, ctx: BrowseContext, watched: Set<string>): IndexEntry[] {
+  const counts = new Map<string, { movies: number; watched: number }>();
+  for (const m of movies) {
+    if (m.deleted) continue;
+    for (const value of new Set(valuesOf(m, kind, ctx))) {
+      if (typeof value !== 'string' || !value) continue;
+      const c = counts.get(value) ?? { movies: 0, watched: 0 };
+      c.movies++;
+      if (watched.has(m.id)) c.watched++;
+      counts.set(value, c);
+    }
+  }
+  const known = (value: string) =>
+    kind === 'genre' ? ctx.genreName(value) !== undefined : kind === 'tag' ? ctx.tagName(value) !== undefined : true;
+  const list = [...counts]
+    .filter(([value]) => known(value))
+    .map(([value, c]) => ({ value, label: label(kind, value, ctx), ...c }));
+  return kind === 'decade' ? list.sort((a, b) => b.value.localeCompare(a.value)) : list.sort((a, b) => collator.compare(a.label, b.label));
+}
+
+/** The Library, filtered by one value. */
+export const libraryLink = (kind: BrowseKind, value: string) => `#/library?${kind}=${encodeURIComponent(value)}`;

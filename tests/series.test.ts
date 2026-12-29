@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { placeInSeries, seriesMovies } from '../src/lib/series';
-import { movie } from './helpers';
+import { placeInSeries, seriesIndex, seriesMovies } from '../src/lib/series';
+import type { MovieCollection } from '../src/lib/types';
+import { movie, T0 } from './helpers';
 
 const ids = (ms: { id: string }[]) => ms.map((m) => m.id);
 
@@ -53,5 +54,27 @@ describe('placeInSeries', () => {
   it('gives nothing for a movie outside a series, or one that was deleted', () => {
     expect(placeInSeries(ms, movie('solo'))).toBeUndefined();
     expect(placeInSeries(ms, movie('gone', { collectionId: 'c', deleted: true }))).toBeUndefined();
+  });
+});
+
+describe('seriesIndex', () => {
+  const series = (id: string, name: string, extra: Partial<MovieCollection> = {}): MovieCollection => ({ id, name, createdAt: T0, updatedAt: T0, ...extra });
+  it('lists series with movies in the library, A to Z, with counts and the total when it makes sense', () => {
+    const rows = seriesIndex(
+      [
+        movie('a1', { collectionId: 'a' }),
+        movie('a2', { collectionId: 'a' }),
+        movie('b1', { collectionId: 'b' }),
+        movie('gone', { collectionId: 'c', deleted: true }),
+        movie('loose'),
+      ],
+      [series('b', 'Before trilogy', { totalCount: 3 }), series('a', 'Orbit Cycle', { totalCount: 1 }), series('c', 'Empty'), series('d', 'Deleted', { deleted: true })],
+      new Set(['a1', 'b1']),
+    );
+    expect(rows.map((r) => [r.collection.id, r.have, r.watched, r.total])).toEqual([
+      ['b', 1, 1, 3],
+      ['a', 2, 1, undefined], // "1 in all" can't be right with 2 in the library
+    ]);
+    expect(rows[1].movies.map((m) => m.id)).toEqual(['a1', 'a2']);
   });
 });

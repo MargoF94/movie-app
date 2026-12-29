@@ -41,7 +41,12 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    page (Add to a list) or several at once with Select. On a list, **Edit list** lets you drag movies into
    order (or use Move up and Move down), write a note for each, take movies off (with Undo), rename or describe
    it, or delete it (asks first, then Undo).
-12. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+12. **Browsing:** the row of links at the top of the Library. **People**: everyone in your movies, most watched
+   first (or A to Z), one role at a time, found by name in any script. **Series**: each series with how many
+   you have and have watched; a series' page lists its movies in order, takes notes, and (for series on
+   Wikidata) shows the rest of the series to add. A movie's series name opens it. **Genres**, **Tags**,
+   **Countries**, **Languages** and **Decades** each list theirs with counts and open the Library filtered.
+13. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.

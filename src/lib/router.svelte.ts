@@ -45,6 +45,9 @@ class Router {
 
   /** Updates query params without adding a history entry. */
   setQuery(params: Record<string, string | undefined>) {
+    // A link was just followed (the address moved on, its hashchange not handled yet): leave it be,
+    // rather than putting back the page being left.
+    if (typeof location !== 'undefined' && (location.hash.replace(/^#/, '').split('?')[0] || '/') !== this.route.path) return;
     const q = new URLSearchParams(this.route.query);
     for (const [k, v] of Object.entries(params)) {
       if (v) q.set(k, v);

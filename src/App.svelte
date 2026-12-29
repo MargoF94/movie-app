@@ -9,14 +9,19 @@
   import { prefs } from './lib/prefs.svelte';
   import { sync } from './lib/sync.svelte';
   import { toasts } from './lib/toast.svelte';
+  import { BROWSE_KINDS } from './lib/browse';
   import Add from './pages/Add.svelte';
+  import BrowseIndex from './pages/BrowseIndex.svelte';
   import Home from './pages/Home.svelte';
   import Library from './pages/Library.svelte';
   import ListPage from './pages/ListPage.svelte';
   import ListsPage from './pages/ListsPage.svelte';
   import MovieForm from './pages/MovieForm.svelte';
   import MoviePage from './pages/MoviePage.svelte';
+  import PeoplePage from './pages/PeoplePage.svelte';
   import PersonPage from './pages/PersonPage.svelte';
+  import SeriesIndex from './pages/SeriesIndex.svelte';
+  import SeriesPage from './pages/SeriesPage.svelte';
   import Settings from './pages/Settings.svelte';
 
   let loadError = $state('');
@@ -69,7 +74,7 @@
       href: '#/library',
       icon: 'library',
       label: 'Library',
-      match: (s) => ['library', 'movie', 'browse', 'lists', 'list', 'person', 'collection'].includes(s[0]),
+      match: (s) => ['library', 'movie', 'browse', 'lists', 'list', 'people', 'person', 'series'].includes(s[0]),
     },
     { href: '#/add', icon: 'plus', label: 'Add', match: (s) => s[0] === 'add' || s[0] === 'import' },
     { href: '#/diary', icon: 'diary', label: 'Diary', match: (s) => s[0] === 'diary' },
@@ -81,6 +86,7 @@
   const SIDE_NAV = [SEARCH, ...NAV, SETTINGS];
 
   const seg = $derived(router.route.segments);
+  const browseKind = $derived(seg[0] === 'browse' ? BROWSE_KINDS.find((k) => k.path === seg[1])?.kind : undefined);
 </script>
 
 <svelte:document onclick={revealSpoiler} onkeydown={revealSpoiler} />
@@ -137,6 +143,14 @@
       <ListsPage />
     {:else if seg[0] === 'list' && seg[1]}
       {#key seg[1]}<ListPage id={seg[1]} />{/key}
+    {:else if seg[0] === 'people' && !seg[1]}
+      <PeoplePage />
+    {:else if seg[0] === 'series' && seg[1]}
+      {#key seg[1]}<SeriesPage id={seg[1]} />{/key}
+    {:else if seg[0] === 'series'}
+      <SeriesIndex />
+    {:else if browseKind}
+      {#key browseKind}<BrowseIndex kind={browseKind} />{/key}
     {:else if seg[0] === 'diary'}
       <ComingSoon title="Diary" icon="diary" text="A calendar of what you watched, with a small poster on each day, and a list by month." />
     {:else if seg[0] === 'stats'}

@@ -389,7 +389,9 @@
       {#if collection && series}
         <section class="stack tight" aria-labelledby="series-h">
           <h2 id="series-h">Series</h2>
-          <p class="flat"><strong>{collection.name}</strong><br /><span class="small muted">{seriesLine}</span></p>
+          <p class="flat">
+            <a class="series-name" href="#/series/{collection.id}">{collection.name}</a><br /><span class="small muted">{seriesLine}</span>
+          </p>
           {#if series.previous || series.next}
             <div class="neighbours">
               {#each [{ m: series.previous, label: 'Previous' }, { m: series.next, label: 'Next' }] as n (n.label)}
@@ -526,6 +528,15 @@
 
   .page {
     max-width: 760px;
+  }
+
+  /* The series' name opens its page: a full line to tap. */
+  .series-name {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
 
   /* Previous and next in the series: one under the other on phones; side by side on wider

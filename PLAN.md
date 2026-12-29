@@ -6,9 +6,9 @@ private GitHub repository. No server, no account, no ads. Interface in English; 
 script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
-phase 3 (Logging), people pages and the TMDB bookmark, and phase 4 step 1 (lists), at
+phase 3 (Logging), people pages and the TMDB bookmark, and phase 4 steps 1 (lists) and 2 (browsing), at
 https://margof94.github.io/movie-app/.
-Next: phase 4 step 2 (browsing: people, series, genres and the rest), planned below.
+Next: phase 4 step 3 (the diary), planned below.
 
 ---
 
@@ -371,6 +371,27 @@ as the Library's status tabs already have an All.
 - Genres, Tags, Countries, Languages, Decades (`#/browse/<kind>`), as Reading Log's BrowseIndex: each with how
   many movies I have and have watched; A–Z or most movies; a box to filter. Each opens the Library filtered by
   it, so the Library is their detail page.
+- **As built (Dec 29, 2026):**
+  - The row of links at the top of the Library (BrowseNav) has every page: Movies, Lists, People, Series,
+    Genres, Tags, Countries, Languages, Decades. On a phone it scrolls sideways and brings the open page's
+    link into view (a browser check fails without that).
+  - Pure logic, unit-tested: `peopleIndex` and `nameMatches` (people.ts), `seriesIndex` (series.ts),
+    `browseIndex` and `libraryLink` (browse.ts, from the Library's own `valuesOf`, so a count always matches
+    what the filtered Library shows), `watchedMovieIds` (viewings.ts, the store's `watchedIds`), and
+    `fetchSeries` (wikidata.ts, sharing the film search with people's other movies). The store adds
+    `updateSeries` (returns an Undo).
+  - People: Everyone, Directors, Writers and Actors as tabs with counts (as the Library's); Most watched or
+    A to Z; long lists show 100 at a time ("Show 100 more"). Genres and tags that were deleted are left out.
+  - Series: cards with a fan of posters, like the Lists page (`PosterFan`, now shared). A series' page shows
+    "2 of 3 in your library · 1 watched · your average", its movies in order with Part numbers, notes
+    (Markdown, as a movie's), and **Edit** for its name and how many movies it has in all (never fewer than
+    the ones I have), saved with Undo; both wait for the first sync just after the app opens, as Edit list
+    does. The rest of a Wikidata series is listed oldest first, with Add, or
+    Open for one already in the library outside the series; offline it says when it will show.
+  - The find boxes and orders are kept in the address, so Back from a person, series or the Library shows the
+    same list. What's typed is written there half a second after typing stops (`FindBox`): Safari refuses
+    pages that change their address too often. The router no longer rewrites the address once a link has
+    been followed, so a late write can't undo a tap.
 
 **Step 3: the diary**
 - Diary tab (`#/diary`), as Reading Log's calendar: a month of days with a small poster on each day I watched

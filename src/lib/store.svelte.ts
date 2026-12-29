@@ -5,13 +5,13 @@ import { defaultSettings } from './constants';
 import * as db from './db';
 import { emptyCollections, mergeCollections, newer } from './merge';
 import { COLLECTION_NAMES } from './types';
-import type { BaseRecord, CollectionName, Collections, ListEntry, Movie, MovieList, NamedRecord, Settings, Status, Viewing } from './types';
+import type { BaseRecord, CollectionName, Collections, ListEntry, Movie, MovieCollection, MovieList, NamedRecord, Settings, Status, Viewing } from './types';
 import type { NewRecords } from './adding';
 import type { Change } from './bulk';
 import { hasMovie, newList, shownEntries } from './lists';
 import { upgradeCollections, upgrades } from './upgrade';
 import { collator, newId, normalize, nowIso, today } from './util';
-import { activeViewing, detailsOf, movieStatus, ratingAfter, sortViewings, transition, type StatusDetails } from './viewings';
+import { activeViewing, detailsOf, movieStatus, ratingAfter, sortViewings, transition, watchedMovieIds, type StatusDetails } from './viewings';
 
 type Listener = () => void;
 
@@ -33,6 +33,8 @@ class Library {
   movies = $derived(this.data.movies.filter((m) => !m.deleted));
   moviesById = $derived(new Map(this.movies.map((m) => [m.id, m])));
   viewings = $derived(sortViewings(this.data.viewings.filter((v) => !v.deleted && this.moviesById.has(v.movieId))));
+  /** The movies watched all the way through at least once. */
+  watchedIds = $derived(watchedMovieIds(this.viewings));
 
   viewingsByMovie = $derived.by(() => {
     const map = new Map<string, Viewing[]>();
@@ -252,6 +254,16 @@ class Library {
     const record = next as unknown as Movie;
     const undo = this.#undoFor([['movies', [record]]]);
     await this.put('movies', [record]);
+    return undo;
+  }
+
+  /** Changes a series (name, how many there are, notes). An empty value takes the field away. Returns an Undo. */
+  async updateSeries(series: MovieCollection, patch: Partial<MovieCollection>): Promise<Undo> {
+    const next: Record<string, unknown> = { ...(this.collectionsById.get(series.id) ?? series), ...patch };
+    for (const [k, v] of Object.entries(patch)) if (v === undefined || v === '') delete next[k];
+    const record = next as unknown as MovieCollection;
+    const undo = this.#undoFor([['collections', [record]]]);
+    await this.put('collections', [record]);
     return undo;
   }
 

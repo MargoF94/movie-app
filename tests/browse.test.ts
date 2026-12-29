@@ -1,6 +1,6 @@
 // The Library's filters and sorting, with made-up movies.
 import { describe, expect, it } from 'vitest';
-import { choices, label, matches, sortMovies, valuesOf, type BrowseContext } from '../src/lib/browse';
+import { browseIndex, choices, label, libraryLink, matches, sortMovies, valuesOf, type BrowseContext } from '../src/lib/browse';
 import type { Viewing } from '../src/lib/types';
 import { movie, viewing } from './helpers';
 
@@ -95,5 +95,36 @@ describe('sorting', () => {
     const list = [...all];
     sortMovies(list, 'title', false, ctx);
     expect(list).toEqual(all);
+  });
+});
+
+describe('browsing', () => {
+  const watched = new Set(['a', 'b']);
+  it('counts the movies and watched ones for each value, A to Z', () => {
+    expect(browseIndex(all, 'genre', ctx, watched)).toEqual([
+      { value: 'g-comedy', label: 'Comedy', movies: 2, watched: 1 },
+      { value: 'g-drama', label: 'Drama', movies: 2, watched: 2 },
+    ]);
+    expect(browseIndex(all, 'language', ctx, watched).map((e) => [e.label, e.movies])).toEqual([
+      ['Japanese', 1], // the original language when none is listed
+      ['Russian', 1],
+    ]);
+    expect(browseIndex(all, 'country', ctx, watched).map((e) => e.value)).toEqual(['JP', 'RU']);
+  });
+
+  it('puts decades newest first, and leaves out genres and tags that are gone', () => {
+    expect(browseIndex(all, 'decade', ctx, watched).map((e) => [e.value, e.movies])).toEqual([
+      ['2020s', 1],
+      ['2010s', 1],
+      ['1980s', 1],
+    ]);
+    const gone = movie('e', { genreIds: ['g-gone'], tagIds: ['t-gone', 't1'] });
+    expect(browseIndex([...all, gone], 'genre', ctx, watched).map((e) => e.value)).toEqual(['g-comedy', 'g-drama']);
+    expect(browseIndex([...all, gone], 'tag', ctx, watched)).toEqual([{ value: 't1', label: 'rainy day', movies: 2, watched: 1 }]);
+  });
+
+  it('opens the Library filtered by the value', () => {
+    expect(libraryLink('decade', '1990s')).toBe('#/library?decade=1990s');
+    expect(libraryLink('genre', 'g-sci fi&x')).toBe('#/library?genre=g-sci%20fi%26x');
   });
 });

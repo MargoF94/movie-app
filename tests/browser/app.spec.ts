@@ -1,9 +1,9 @@
 // Browser checks on the built app, at phone size in dark and light mode and on a computer screen,
 // with made-up movies (tests/fixtures/sample-library.json). GitHub's API is answered by the
 // test itself, so nothing real is contacted and no real token is used.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { dark, importSample, phone, SAMPLE, smallTargets, watchErrors } from './helpers';
+import { dark, fakeGitHub, importSample, phone, SAMPLE, smallTargets, watchErrors } from './helpers';
 
 test('opens without errors, and every tab and menu item works', async ({ page }, info) => {
   const errors = watchErrors(page);
@@ -113,37 +113,6 @@ test('genres and tags can be renamed, merged and deleted, with Undo', async ({ p
   await expect(page.getByText('Merged “comfort watch” into “rainy day”.')).toBeVisible();
   await expect(page.locator('li', { hasText: 'rainy day' })).toContainText('2 movies');
 });
-
-/** A pretend data repo on GitHub: library.json with a sha, refusing out-of-date writes. */
-async function fakeGitHub(page: Page) {
-  const repo = { file: null as null | { text: string; sha: number }, puts: 0, tokens: new Set<string>(), elsewhere: [] as string[] };
-  page.on('request', (r) => {
-    const auth = r.headers()['authorization'];
-    if (auth && !r.url().startsWith('https://api.github.com/')) repo.elsewhere.push(r.url());
-  });
-  await page.route('https://api.github.com/**', async (route) => {
-    const req = route.request();
-    repo.tokens.add(req.headers()['authorization']);
-    const url = new URL(req.url());
-    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    if (url.pathname === '/repos/someone/movie-data') return json(200, { private: true, full_name: 'someone/movie-data', permissions: { push: true } });
-    if (url.pathname === '/repos/someone/movie-data/contents/library.json') {
-      if (req.method() === 'GET') {
-        if (!repo.file) return json(404, { message: 'Not Found' });
-        return json(200, { encoding: 'base64', content: Buffer.from(repo.file.text).toString('base64'), sha: String(repo.file.sha) });
-      }
-      if (req.method() === 'PUT') {
-        const body = JSON.parse(req.postData()!);
-        if ((repo.file && body.sha !== String(repo.file.sha)) || (!repo.file && body.sha)) return json(409, { message: 'conflict' });
-        repo.puts++;
-        repo.file = { text: Buffer.from(body.content, 'base64').toString('utf8'), sha: (repo.file?.sha ?? 0) + 1 };
-        return json(200, { content: { sha: String(repo.file.sha) } });
-      }
-    }
-    return json(404, { message: 'Not Found' });
-  });
-  return repo;
-}
 
 test('syncs with the data repository, and keeps everything when it meets a newer library', async ({ page }, info) => {
   const errors = watchErrors(page);

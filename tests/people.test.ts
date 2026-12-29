@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { creditsByRole, personStats } from '../src/lib/people';
-import { movie, viewing } from './helpers';
+import { creditsByRole, nameMatches, peopleIndex, personStats } from '../src/lib/people';
+import type { Person } from '../src/lib/types';
+import { movie, T0, viewing } from './helpers';
 
 const movies = [
   movie('old', { title: 'Old One', year: 1999, directorIds: ['p'], rating: 3 }),
@@ -29,5 +30,41 @@ describe('a person’s movies in the library', () => {
     ];
     expect(personStats(creditsByRole('p', movies), viewings)).toEqual({ movies: 3, watched: 1, rated: 2, average: 3.8 });
     expect(personStats(creditsByRole('nobody', movies), viewings)).toEqual({ movies: 0, watched: 0, rated: 0, average: undefined });
+  });
+});
+
+describe('everyone in the library', () => {
+  const person = (id: string, name: string, altNames: string[] = [], extra: Partial<Person> = {}): Person => ({ id, name, altNames, createdAt: T0, updatedAt: T0, ...extra });
+  const people = new Map(
+    [
+      person('p', 'Mira Kalnins'),
+      person('x', 'Ōta Hiroshi', ['太田 博']),
+      person('y', 'Anna Petrova', ['Анна Петрова']),
+      person('z', 'Gone Person', [], { deleted: true }),
+    ].map((r) => [r.id, r]),
+  );
+  const list = [
+    ...movies,
+    movie('two', { title: 'Two', directorIds: ['y'], cast: [{ personId: 'y' }, { personId: 'z' }, { personId: 'unknown' }], rating: 5 }),
+    movie('three', { title: 'Three', writerIds: ['y'] }),
+  ];
+
+  it('lists each person once with their roles, most watched first, then most movies, then name', () => {
+    const rows = peopleIndex(list, new Set(['new', 'other', 'two']), people);
+    expect(rows.map((r) => [r.person.id, r.roles, r.movies, r.watched, r.average])).toEqual([
+      ['p', ['director', 'writer', 'cast'], 3, 1, 3.8],
+      ['y', ['director', 'writer', 'cast'], 2, 1, 5],
+      ['x', ['director', 'cast'], 2, 1, undefined],
+    ]);
+    // More watched comes first, whatever the counts.
+    expect(peopleIndex(list, new Set(['acted', 'other']), people)[0].person.id).toBe('x');
+  });
+
+  it('finds a name in any of its scripts, whatever the capitals', () => {
+    expect(nameMatches(people.get('y')!, 'петро')).toBe(true);
+    expect(nameMatches(people.get('y')!, 'PETROVA')).toBe(true);
+    expect(nameMatches(people.get('x')!, '太田')).toBe(true);
+    expect(nameMatches(people.get('x')!, 'kalnins')).toBe(false);
+    expect(nameMatches(people.get('x')!, '  ')).toBe(true);
   });
 });

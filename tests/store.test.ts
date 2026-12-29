@@ -271,3 +271,21 @@ describe('lists', () => {
     expect(library.list(l.id)?.entries).toEqual([{ movieId: 'm1' }]);
   });
 });
+
+describe('series', () => {
+  it('changes a series with an Undo, and an empty value takes the field away', async () => {
+    await library.put('collections', [{ id: 'c1', name: 'Orbit Cycle', createdAt: T0, updatedAt: T0, totalCount: 3, notes: 'Old notes', wikidataId: 'Q1' }]);
+    const undo = await library.updateSeries(library.collectionsById.get('c1')!, { name: 'The Orbit Cycle', totalCount: undefined, notes: '' });
+    expect(library.collectionsById.get('c1')).toMatchObject({ name: 'The Orbit Cycle', wikidataId: 'Q1' });
+    expect(library.collectionsById.get('c1')).not.toHaveProperty('totalCount');
+    expect(library.collectionsById.get('c1')).not.toHaveProperty('notes');
+    await undo();
+    expect(library.collectionsById.get('c1')).toMatchObject({ name: 'Orbit Cycle', totalCount: 3, notes: 'Old notes' });
+  });
+
+  it('knows which movies were watched through', async () => {
+    await library.put('movies', [movie('m1'), movie('m2'), movie('m3')]);
+    await library.put('viewings', [viewing('v1', 'm1'), viewing('v2', 'm2', { outcome: 'stopped' }), viewing('v3', 'm3', { deleted: true })]);
+    expect([...library.watchedIds]).toEqual(['m1']);
+  });
+});

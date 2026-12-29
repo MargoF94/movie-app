@@ -727,12 +727,12 @@ export interface Filmography {
   more: boolean;
 }
 
-/** Films in this role, the best-known first (Wikidata search ranks by how much is linked to them). */
-async function roleSearch(role: CreditRole, qid: string, limit: number): Promise<{ ids: string[]; total: number }> {
+/** Films matching some search terms, the best-known first (Wikidata search ranks by how much is linked to them). */
+async function filmSearch(terms: string, limit: number): Promise<{ ids: string[]; total: number }> {
   const data = await wikidata({
     action: 'query',
     list: 'search',
-    srsearch: `${ROLE_TERMS[role](qid)} ${FILM_FILTER}`,
+    srsearch: `${terms} ${FILM_FILTER}`,
     srnamespace: '0',
     srlimit: String(limit),
     srprop: '',
@@ -751,7 +751,7 @@ export function newestFirst<T extends { year?: number; title: string }>(list: T[
 /** The films a person directed, wrote or acted in, from Wikidata, with small posters. */
 export async function fetchFilmography(qid: string, limit = 50): Promise<Filmography> {
   if (!/^Q\d+$/.test(qid)) return { credits: [], more: false };
-  const found = await Promise.all(CREDIT_ROLES.map((role) => roleSearch(role, qid, limit)));
+  const found = await Promise.all(CREDIT_ROLES.map((role) => filmSearch(ROLE_TERMS[role](qid), limit)));
   const roles = new Map<string, CreditRole[]>();
   let more = false;
   found.forEach(({ ids, total }, i) => {
@@ -760,6 +760,24 @@ export async function fetchFilmography(qid: string, limit = 50): Promise<Filmogr
   });
   const credits = (await describe([...roles.keys()], 'en')).map((c) => ({ ...c, roles: roles.get(c.wikidataId) ?? [] }));
   return { credits: newestFirst(credits), more };
+}
+
+// ---- series ----------------------------------------------------------------------------------
+
+export interface SeriesParts {
+  /** Oldest first; undated ones last. */
+  parts: Candidate[];
+  /** True when the series has more films than were fetched. */
+  more: boolean;
+}
+
+/** The films in a series ("part of the series", P179), from Wikidata, with small posters. */
+export async function fetchSeries(qid: string, limit = 50): Promise<SeriesParts> {
+  if (!/^Q\d+$/.test(qid)) return { parts: [], more: false };
+  const { ids, total } = await filmSearch(`haswbstatement:P179=${qid}`, limit);
+  const parts = await describe(ids, 'en');
+  parts.sort((a, b) => (a.year ?? Infinity) - (b.year ?? Infinity) || collator.compare(a.title, b.title));
+  return { parts, more: total > ids.length };
 }
 
 export interface PersonInfo {

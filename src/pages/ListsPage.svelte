@@ -1,7 +1,7 @@
 <script lang="ts">
   import BrowseNav from '../components/BrowseNav.svelte';
   import Icon from '../components/Icon.svelte';
-  import Poster from '../components/Poster.svelte';
+  import PosterFan from '../components/PosterFan.svelte';
   import { cleanName } from '../lib/lists';
   import { markdownText } from '../lib/markdown';
   import { router } from '../lib/router.svelte';
@@ -103,12 +103,7 @@
     {#each cards as c (c.list.id)}
       <li>
         <a class="card list-card" href="#/list/{c.list.id}">
-          <span class="fan" aria-hidden="true">
-            {#each [0, 1, 2, 3] as i (i)}
-              {@const m = c.posters[i]}
-              {#if m}<span class="p"><Poster movie={m} width="56px" /></span>{:else}<span class="p slot"></span>{/if}
-            {/each}
-          </span>
+          <PosterFan movies={c.posters} />
           <span class="text">
             <strong>{c.list.name}</strong>
             <span class="small muted">{plural(c.count, 'movie')}{c.list.ranked ? ' · ranked' : ''}</span>
@@ -172,34 +167,6 @@
 
   .list-card:hover {
     background: var(--surface-2);
-  }
-
-  /* Up to four posters, overlapping. */
-  .fan {
-    display: flex;
-    flex-shrink: 0;
-    width: 146px;
-  }
-
-  .p {
-    position: relative;
-    z-index: 1;
-    display: block;
-    border-radius: 4px;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
-  }
-
-  .p + .p {
-    margin-left: -26px;
-  }
-
-  /* An empty place, under the posters: four places on every card, so they line up. */
-  .p.slot {
-    z-index: 0;
-    width: 56px;
-    height: 84px;
-    background: var(--surface-2);
-    box-shadow: none;
   }
 
   .text {
