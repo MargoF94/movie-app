@@ -9,7 +9,8 @@ Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (
 phase 3 (Logging), people pages and the TMDB bookmark, phase 4 (Organising: lists, browsing, the diary and
 search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), and phase 5 (Stats, the
 yearly goal, a Home I choose), at https://margof94.github.io/movie-app/.
-Next: phase 6 (imports from Letterboxd and IMDb), planned below.
+Next: phase 6, TV shows (asked for Dec 29, 2026, before the imports), then phase 7, the imports from Letterboxd
+and IMDb; both planned below.
 
 ---
 
@@ -163,7 +164,9 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
      Show all. Stopped viewings, ones in progress and ones without a day are left out (`watchedLately` in
      home.ts, unit-tested; browser checks with the clock set). It becomes one of the sections to choose and
      order in phase 5.
-6. **Imports:** Letterboxd ZIP and IMDb CSVs, with a preview, matching to Wikidata in small, slow batches
+6. **TV shows** (asked for Dec 29, 2026, before the imports; the brief had them for later): shows in the
+   library, then seasons and episodes, then TV in the diary, Stats and Home. Three steps (details below).
+7. **Imports:** Letterboxd ZIP and IMDb CSVs, with a preview, matching to Wikidata in small, slow batches
    (IMDb ids match exactly; Letterboxd rows by title and year), confirming unsure matches, safe to run again.
 
 ### Phase 2: Adding (approved and built Dec 22, 2026)
@@ -569,7 +572,51 @@ What counts, the same on Stats, for the goal and on Home:
     sync, so it can't overwrite a newer choice made on another device.
   - The goal section shows its card even with no goal yet (a button to set one); it can be hidden.
 
-### Phase 6: Imports from Letterboxd and IMDb (plan, Dec 29, 2026)
+### Phase 6: TV shows (plan, Dec 29, 2026)
+
+Asked for before the imports, so the IMDb import can bring in rated TV shows instead of skipping them. In
+three steps, each published on its own.
+
+**Step 1: TV shows in the library**
+- Add finds TV shows as well as movies: by title in any script, a Wikipedia, IMDb, TMDB or Wikidata link to a
+  show (TMDB TV links and the bookmark too), or typed in. Details come from Wikidata and Wikipedia, as for movies.
+- A show's page, like a movie's: poster and its colour, years ("2019–2023", or "2021–" while it's running),
+  number of seasons and episodes, who created it, who's in it, genres, countries, languages; my rating,
+  review, notes, favourite, pin, tags, lists; links.
+- Statuses as for movies: Want to watch, Currently watching (optionally "up to season 2, episode 5"),
+  Watched (the day I finished it), Didn't finish (how far I got).
+- The Library shows movies, TV shows or both; search, lists, tags, pins and Home include shows. Stats and the
+  goal stay about movies until step 3.
+
+**Step 2: seasons and episodes**
+- Each show's seasons with their episodes: number, title, the day it aired.
+- Tick what I've watched: one episode, or several at once ("episodes 1 to 4 today", "all of season 1, day
+  not known"). Each episode watched is a viewing of the show with its season and episode number.
+- The next episode to watch, and how far I am in each season ("Season 2: 5 of 10").
+- A show is Watched once I've seen its last episode (when it has ended), or I say I've finished it.
+- **Where episode lists come from (to decide before this step):** Wikidata has every show's details but lists
+  episodes only for some, mostly popular English-language ones. TVmaze (api.tvmaze.com) lists episodes for
+  most shows: free, no key, no account, no personal details; it would be sent only a show's IMDb id or title,
+  and its terms (CC BY-SA) ask for a credit, shown in Settings beside Wikidata's. Recommended: Wikidata for the
+  show itself (so the same people link movies and shows), TVmaze for seasons and episodes, found by the
+  show's IMDb id. The episode list is kept on the device for offline use, not in `library.json`; only the
+  number of episodes in each season is saved with the show.
+
+**Step 3: TV across the app**
+- Diary: episodes on their days ("S2 E5", with the episode's title when known).
+- Stats: Movies, TV shows or both (as Reading Log's Books / Fics): episodes watched, shows finished, hours.
+- Home: Currently watching shows the next episode. People's pages list their shows too.
+- The yearly goal stays about movies (a TV goal could come later).
+
+**Built how**
+- Shows are records in `movies` with `kind: 'show'` (none = a movie), as Reading Log keeps books and fics in
+  one collection: lists, tags, pins, search and the Library work for both, and lists and viewings keep
+  pointing by `movieId`. Show-only fields: `creatorIds`, `endYear`, `seasons` (`[{ number, episodes }]`),
+  episode `runtimeMinutes`, ids (Wikidata, IMDb, TMDB TV, TVmaze). Episode viewings add `season` and `episode`.
+- `library.json`'s `schema` goes up: other devices need the update before they sync again (an older app says
+  "saved by a newer version" and keeps its data). Each device updates itself within minutes while open.
+
+### Phase 7: Imports from Letterboxd and IMDb (plan, Dec 29, 2026)
 
 In two steps, each published on its own: (1) Letterboxd, (2) IMDb. Letterboxd first: its diary has the days
 I watched; IMDb only has ratings. What step 1 builds (the page, finding movies, checking matches) step 2 reuses.
@@ -578,8 +625,8 @@ I watched; IMDb only has ratings. What step 1 builds (the page, finding movies, 
 - Settings → **Import from Letterboxd or IMDb** opens a page of its own (`#/import`): choose the file there.
 - It all happens on the device. To find each movie, only its title and year (or IMDb id) go to Wikidata;
   ratings, dates, reviews and lists go nowhere but my own library (and my private `movie-data` by sync).
-- **Preview first:** what the file has, what's new, what's already in the library, and what's skipped (TV
-  shows, anything it can't read). Nothing is saved before **Import**; a button offers a backup download first.
+- **Preview first:** what the file has, what's new, what's already in the library, and what's skipped
+  (anything it can't read). Nothing is saved before **Import**; a button offers a backup download first.
 - **Finding the movies:** sure matches go in by themselves (an IMDb id Wikidata knows, or the same title and
   year). The rest are listed to check: the best guess with its poster and year, other likely ones, Search
   again, Type it in myself (with the file's title and year), or Skip. It shows how far it has got; choosing
@@ -613,7 +660,8 @@ I watched; IMDb only has ratings. What step 1 builds (the page, finding movies, 
 - **Ratings:** 1 to 10, halved into stars (7 → 3½ stars, 1 → ½ star). Each rated movie is Watched, with a
   viewing with no day, or on the day I rated it if I tick **Use the day I rated it as the day I watched it**.
 - **Watchlist:** Want to watch, from the day added. Other IMDb lists, exported the same way, become lists.
-- TV shows and episodes are skipped (TV comes later); TV movies and shorts come in as movies.
+- Rated TV shows come in as shows (phase 6); ratings of single episodes are skipped. TV movies and shorts
+  come in as movies.
 - IMDb ids find movies exactly; ones Wikidata doesn't know get a title search, to check as in step 1.
 
 ## 6. Not possible / changed
