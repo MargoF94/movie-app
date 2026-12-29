@@ -9,6 +9,7 @@
   let {
     movieTitle,
     runtime = undefined,
+    show = undefined,
     disabled = false,
     check = () => true,
     date = undefined,
@@ -16,6 +17,8 @@
   }: {
     movieTitle: string;
     runtime?: number;
+    /** Set for a TV show: Watched then asks when I finished it. */
+    show?: { seasonCount?: number; episodeCount?: number };
     /** The day Watched starts on (a day chosen in the diary); today otherwise. */
     date?: string;
     disabled?: boolean;
@@ -48,6 +51,7 @@
   mode="watched"
   {date}
   {runtime}
+  {show}
   {movieTitle}
   onclose={() => (asking = false)}
   onsave={(f) => {

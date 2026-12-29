@@ -15,8 +15,9 @@
   import { collator, newId, normalize, nowIso, today } from '../lib/util';
   import type { StatusDetails } from '../lib/viewings';
 
-  // Typing a movie in (anything Wikidata doesn't have; works offline), or editing a movie's
-  // details. Only the fields shown here change; everything else on the movie is kept.
+  // Typing a movie or TV show in (anything Wikidata doesn't have; works offline), or editing its
+  // details. Only the fields shown here change; everything else on the movie is kept. A show asks
+  // its first and last year, seasons, episodes, episode length and creators.
   let { movieId = undefined }: { movieId?: string } = $props();
 
   // svelte-ignore state_referenced_locally -- the page is remade for another movie ({#key} in App)
@@ -135,18 +136,38 @@
   function validate(): boolean {
     error = '';
     if (!form.title.trim()) {
-      error = 'Give the movie a title.';
+      error = 'Give it a title.';
       void tick().then(() => titleInput?.focus());
       return false;
     }
-    const year = Number(form.year);
-    if (form.year.trim() && !(Number.isInteger(year) && year >= 1870 && year <= new Date().getFullYear() + 10)) {
+    const yearOk = (text: string) => {
+      const y = Number(text);
+      return !text.trim() || (Number.isInteger(y) && y >= 1870 && y <= new Date().getFullYear() + 10);
+    };
+    if (!yearOk(form.year)) {
       error = 'The year should be four digits, such as 1997.';
       return false;
     }
     if (form.runtimeMinutes.trim() && !(Number(form.runtimeMinutes) > 0)) {
-      error = 'The running time should be a number of minutes, such as 95.';
+      error = show ? 'The episode length should be a number of minutes, such as 45.' : 'The running time should be a number of minutes, such as 95.';
       return false;
+    }
+    if (show) {
+      if (!yearOk(form.endYear)) {
+        error = 'The last year should be four digits, such as 2023.';
+        return false;
+      }
+      if (form.endYear.trim() && form.year.trim() && Number(form.endYear) < Number(form.year)) {
+        error = 'The last year can’t come before the first.';
+        return false;
+      }
+      for (const [text, what] of [[form.seasonCount, 'seasons'], [form.episodeCount, 'episodes']] as const) {
+        const n = Number(text);
+        if (text.trim() && !(Number.isInteger(n) && n > 0)) {
+          error = `The number of ${what} should be a whole number, such as 3.`;
+          return false;
+        }
+      }
     }
     return true;
   }
@@ -164,12 +185,17 @@
       const now = nowIso();
       const base = movieId ? library.movie(movieId) : undefined;
       if (movieId && !base) {
-        error = 'This movie was deleted (maybe on another device), so the changes can’t be saved.';
+        error = 'This was deleted (maybe on another device), so the changes can’t be saved.';
         return;
       }
       const id = base?.id ?? newId();
       if (!base) {
-        const dup = findDuplicate(library.movies, { title: form.title.trim(), originalTitle: form.originalTitle.trim(), year: form.year.trim() ? year : undefined });
+        const dup = findDuplicate(library.movies, {
+          kind: show ? 'show' : undefined,
+          title: form.title.trim(),
+          originalTitle: form.originalTitle.trim(),
+          year: form.year.trim() ? year : undefined,
+        });
         if (dup && !confirm(`“${dup.title}”${dup.year ? ` (${dup.year})` : ''} is already in your library. Add it again?`)) return;
       }
       let posterUrl = form.posterUrl;
@@ -192,13 +218,19 @@
     router.back(movieId ? `/movie/${movieId}` : '/add');
   }
 
-  const previewMovie = $derived({ title: form.title || 'Untitled', year: Number(form.year) || undefined, posterUrl: form.posterUrl });
+  const show = $derived(form.kind === 'show');
+  const previewMovie = $derived({
+    title: form.title || 'Untitled',
+    year: Number(form.year) || undefined,
+    posterUrl: form.posterUrl,
+    kind: show ? ('show' as const) : undefined,
+  });
 </script>
 
-<h1>{editing ? 'Edit details' : 'Type a movie in'}</h1>
+<h1>{editing ? 'Edit details' : 'Type a movie or TV show in'}</h1>
 
 {#if editing && ready && !movie}
-  <p>This movie isn’t in your library any more. <a href="#/library">Go to the library</a></p>
+  <p>This isn’t in your library any more. <a href="#/library">Go to the library</a></p>
 {:else}
   <form
     class="stack page"
@@ -210,8 +242,15 @@
   >
     {#if !ready}<p class="small muted" role="status">Getting the latest changes…</p>{/if}
     <fieldset class="stack plain" disabled={!ready || saving}>
-      <legend class="visually-hidden">Movie details</legend>
+      <legend class="visually-hidden">Details</legend>
       <div class="card stack">
+        <fieldset class="plain">
+          <legend class="label">It’s a</legend>
+          <div class="kinds">
+            <label class="kind"><input type="radio" name="kind" value="movie" bind:group={form.kind} /> <Icon name="film" size={18} /> Movie</label>
+            <label class="kind"><input type="radio" name="kind" value="show" bind:group={form.kind} /> <Icon name="tv" size={18} /> TV show</label>
+          </div>
+        </fieldset>
         <label class="field">
           <span>Title</span>
           <input bind:value={form.title} bind:this={titleInput} required autocomplete="off" />
@@ -226,20 +265,53 @@
             <input bind:value={form.titleReading} autocomplete="off" placeholder="e.g. Sen to Chihiro no Kamikakushi" />
           </label>
         </div>
-        <div class="grid-2">
-          <label class="field">
-            <span>Year</span>
-            <input bind:value={form.year} inputmode="numeric" autocomplete="off" maxlength="4" />
-          </label>
-          <label class="field">
-            <span>Running time (minutes)</span>
+        {#if show}
+          <div class="grid-2">
+            <label class="field">
+              <span>First year</span>
+              <input bind:value={form.year} inputmode="numeric" autocomplete="off" maxlength="4" />
+            </label>
+            <!-- The hint is outside the label, so it isn't read as part of the field's name. -->
+            <div class="field">
+              <label class="label" for="add-end-year">Last year</label>
+              <input id="add-end-year" bind:value={form.endYear} inputmode="numeric" autocomplete="off" maxlength="4" aria-describedby="end-hint" />
+              <span class="small muted" id="end-hint">Leave empty while it’s still running.</span>
+            </div>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>Seasons</span>
+              <input bind:value={form.seasonCount} inputmode="numeric" autocomplete="off" maxlength="4" />
+            </label>
+            <label class="field">
+              <span>Episodes</span>
+              <input bind:value={form.episodeCount} inputmode="numeric" autocomplete="off" maxlength="5" />
+            </label>
+          </div>
+          <label class="field short">
+            <span>Episode length (minutes)</span>
             <input bind:value={form.runtimeMinutes} inputmode="numeric" autocomplete="off" maxlength="4" />
           </label>
-        </div>
-        <label class="field">
-          <span>Directed by</span>
-          <input bind:value={form.directors} autocomplete="off" placeholder="Names, separated by commas" />
-        </label>
+          <label class="field">
+            <span>Created by</span>
+            <input bind:value={form.creators} autocomplete="off" placeholder="Names, separated by commas" />
+          </label>
+        {:else}
+          <div class="grid-2">
+            <label class="field">
+              <span>Year</span>
+              <input bind:value={form.year} inputmode="numeric" autocomplete="off" maxlength="4" />
+            </label>
+            <label class="field">
+              <span>Running time (minutes)</span>
+              <input bind:value={form.runtimeMinutes} inputmode="numeric" autocomplete="off" maxlength="4" />
+            </label>
+          </div>
+          <label class="field">
+            <span>Directed by</span>
+            <input bind:value={form.directors} autocomplete="off" placeholder="Names, separated by commas" />
+          </label>
+        {/if}
       </div>
 
       <fieldset class="card stack">
@@ -290,7 +362,7 @@
             {/each}
           </div>
         {:else}
-          <p class="small muted flat">Your own labels, such as “rainy day” or “with family”. The Library can show just the movies with one.</p>
+          <p class="small muted flat">Your own labels, such as “rainy day” or “with family”. The Library can show just the ones with a tag.</p>
         {/if}
         <div class="row nowrap">
           <label class="field grow">
@@ -390,6 +462,7 @@
       <AddAs
         movieTitle={form.title || 'Untitled'}
         runtime={Number(form.runtimeMinutes) || undefined}
+        show={show ? { seasonCount: Number(form.seasonCount) || undefined, episodeCount: Number(form.episodeCount) || undefined } : undefined}
         disabled={saving}
         check={validate}
         date={on}
@@ -414,6 +487,40 @@
     padding: 0;
     margin: 0;
     min-width: 0;
+  }
+
+  /* Movie or TV show. */
+  .kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.4rem;
+  }
+
+  .kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+    min-height: 44px;
+    padding: 0 0.95em 0 0.75em;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .kind:has(input:checked) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+
+  .kind input {
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .short {
+    max-width: 16rem;
   }
 
   fieldset.card {

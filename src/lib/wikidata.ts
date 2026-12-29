@@ -17,6 +17,7 @@
 import { countryCode, languageCode } from './constants';
 import { genresFromLabel, type GenreDef } from './genres';
 import { collator } from './util';
+import type { MovieKind } from './types';
 
 export const WIKIDATA_API = 'https://www.wikidata.org/w/api.php';
 
@@ -108,6 +109,15 @@ const text = (snak: Snak | undefined): string | undefined => {
   return typeof v === 'string' ? v : undefined;
 };
 
+/** A whole number from a quantity ("number of seasons": +3), when it's a sensible one. */
+function count(entity: Entity, prop: string): number | undefined {
+  for (const s of best(entity, prop)) {
+    const n = Number((s.mainsnak.datavalue?.value as { amount?: string } | undefined)?.amount);
+    if (Number.isInteger(n) && n > 0 && n < 100000) return n;
+  }
+  return undefined;
+}
+
 const qualifier = (s: Statement, prop: string): Snak[] =>
   (s.qualifiers?.[prop] ?? []).filter((q) => q.snaktype === 'value');
 
@@ -138,11 +148,11 @@ export type LinkRef =
   | { kind: 'wikipedia'; lang: string; title: string; url: string }
   | { kind: 'imdb'; id: string }
   | { kind: 'tmdb'; id: number; words?: string }
-  | { kind: 'tmdb-tv' }
+  | { kind: 'tmdb-tv'; id: number; words?: string }
   | { kind: 'letterboxd'; slug: string; url: string }
   | { kind: 'letterboxd-short' };
 
-/** A link (or id) to a movie on Wikidata, Wikipedia, IMDb, TMDB or Letterboxd; undefined for anything else. */
+/** A link (or id) to a movie or TV show on Wikidata, Wikipedia, IMDb, TMDB or Letterboxd; undefined for anything else. */
 export function parseLink(input: string): LinkRef | undefined {
   const s = input.trim();
   let m = s.match(/^(Q\d+)$/i) ?? s.match(/wikidata\.org\/(?:wiki|entity)\/(Q\d+)/i);
@@ -151,8 +161,9 @@ export function parseLink(input: string): LinkRef | undefined {
   if (m) return { kind: 'imdb', id: m[1].toLowerCase() };
   m = s.match(/themoviedb\.org\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?(movie|tv)\/(\d+)(?:-([\w-]+))?/i);
   if (m) {
-    if (m[1].toLowerCase() === 'tv') return { kind: 'tmdb-tv' };
-    return { kind: 'tmdb', id: Number(m[2]), words: m[3]?.replace(/-/g, ' ') };
+    const words = m[3]?.replace(/-/g, ' ');
+    if (m[1].toLowerCase() === 'tv') return { kind: 'tmdb-tv', id: Number(m[2]), words };
+    return { kind: 'tmdb', id: Number(m[2]), words };
   }
   if (/boxd\.it\//i.test(s)) return { kind: 'letterboxd-short' };
   m = s.match(/letterboxd\.com\/(?:[\w.-]+\/)?film\/([a-z0-9-]+)/i);
@@ -183,10 +194,12 @@ export function wikipediaUrl(lang: string, title: string): string {
 
 // ---- searching -----------------------------------------------------------------------------
 
-/** One search result: enough to recognise the movie. */
+/** One search result: enough to recognise the movie or TV show. */
 export interface Candidate {
   wikidataId: string;
   title: string;
+  /** 'show' when Wikidata's description says it's a TV show (a hint: the details tell for sure). */
+  kind?: MovieKind;
   /** The title in the script that was searched (Japanese, Russian…), when it differs. */
   otherTitle?: string;
   /** Wikidata's one-line description, e.g. "2001 film by Hayao Miyazaki". */
@@ -197,11 +210,31 @@ export interface Candidate {
   enwikiTitle?: string;
 }
 
-/** Films of any kind: a TMDB movie id, or "instance of" film, feature, animated, anime, documentary, TV or short film. */
-export const FILM_FILTER =
-  'haswbstatement:P4947|P31=Q11424|P31=Q24869|P31=Q202866|P31=Q29168811|P31=Q20650540|P31=Q93204|P31=Q506240|P31=Q24862';
+/** "Instance of" film, feature, animated, anime, documentary, TV or short film. */
+const FILM_CLASSES = ['Q11424', 'Q24869', 'Q202866', 'Q29168811', 'Q20650540', 'Q93204', 'Q506240', 'Q24862'];
+/** "Instance of" television series, anime, animated (two items) or web series, miniseries. */
+const SHOW_CLASSES = ['Q5398426', 'Q63952888', 'Q117467246', 'Q581714', 'Q526877', 'Q1259759'];
+const MINISERIES = 'Q1259759';
+/** Shows only: what else Wikidata calls a show ("television program"), not searched for (talk and news shows). */
+const SHOW_KINDS = new Set([...SHOW_CLASSES, 'Q15416']);
 
-const FILM_WORDS = /\bfilm\b|\bmovie\b|фильм|мультфильм|映画|アニメ|电影|電影|영화/i;
+/**
+ * Movies and TV shows: a TMDB movie or TV id (P4947, P4983), or one of the classes above. Every
+ * search and lookup adds it, so people, books or places never come up.
+ */
+export const WORK_FILTER = `haswbstatement:${['P4947', 'P4983', ...[...FILM_CLASSES, ...SHOW_CLASSES].map((c) => `P31=${c}`)].join('|')}`;
+
+const FILM_WORDS = /\bfilm\b|\bmovie\b|фильм|мультфильм|映画|电影|電影|영화/i;
+/** A description of a TV show: "American television series", "anime series", "сериал", "テレビドラマ". */
+const SHOW_WORDS =
+  /\btelevision\b|\btv\b|\bsitcom\b|\bmini-?series\b|\bweb series\b|\banime series\b|\banimated series\b|\bdrama series\b|\bcomedy series\b|\btelenovela\b|\bsoap opera\b|сериал|テレビ|ドラマ|电视剧|電視劇|드라마/i;
+/** A description of a person ("Japanese film director", "American actor"), not of a film or show. */
+const PERSON_WORDS = /\b(actor|actress|director|presenter|host|producer|singer|politician|screenwriter|animator|born)\b/i;
+
+/** Whether Wikidata's one line describes a TV show (and not a TV film). */
+export const showDescription = (d: string | undefined): boolean => !!d && SHOW_WORDS.test(d) && !FILM_WORDS.test(d);
+/** Whether a label search result is described as a film or a TV show (and isn't a person). */
+const workDescription = (d: string): boolean => (FILM_WORDS.test(d) || SHOW_WORDS.test(d) || /アニメ/.test(d)) && !PERSON_WORDS.test(d);
 
 /** The language whose labels match the script typed: Japanese, Russian, Chinese, Korean, else English. */
 export function scriptLanguage(q: string): string {
@@ -216,7 +249,7 @@ async function searchIds(query: string, limit = 12): Promise<string[]> {
   const data = await wikidata({
     action: 'query',
     list: 'search',
-    srsearch: `${query} ${FILM_FILTER}`,
+    srsearch: `${query} ${WORK_FILTER}`,
     srnamespace: '0',
     srlimit: String(limit),
     srprop: '',
@@ -264,6 +297,7 @@ export function toCandidates(entities: Entity[], lang = 'en'): Candidate[] {
     return {
       wikidataId: e.id,
       title,
+      kind: showDescription(description) ? 'show' : undefined,
       otherTitle: inScript && inScript !== title ? inScript : undefined,
       description,
       year: yearIn(e.descriptions?.en?.value),
@@ -332,17 +366,17 @@ export function rankByYear<T extends { year?: number }>(list: T[], year?: number
   return [...list.filter((c) => c.year === year), ...list.filter((c) => c.year !== year)];
 }
 
-/** Searches for movies by title, in any script. */
+/** Searches for movies and TV shows by title, in any script. */
 export async function searchMovies(query: string): Promise<Candidate[]> {
   const { text, year } = parseQuery(query);
   const lang = scriptLanguage(text);
   let ids = await searchIds(query.trim());
   if (!ids.length && year) ids = await searchIds(text);
   if (ids.length) return rankByYear(await describe(ids, lang), year);
-  // Nothing: try matching the start of titles, keeping only what's described as a film.
+  // Nothing: try matching the start of titles, keeping only what's described as a film or a show.
   const found = await describe(await labelSearchIds(text, lang), lang);
   return rankByYear(
-    found.filter((c) => !c.description || FILM_WORDS.test(c.description)),
+    found.filter((c) => !c.description || workDescription(c.description)),
     year,
   );
 }
@@ -353,7 +387,7 @@ export interface LinkResult {
   /** Set when the link couldn't be matched and a title search was done instead. */
   searchedFor?: string;
   message?: string;
-  keep: { tmdbId?: number; imdbId?: string; letterboxdUrl?: string };
+  keep: { tmdbId?: number; tmdbTvId?: number; imdbId?: string; letterboxdUrl?: string };
 }
 
 /**
@@ -362,8 +396,13 @@ export interface LinkResult {
  */
 export async function lookupLink(ref: LinkRef, title?: string): Promise<LinkResult> {
   switch (ref.kind) {
-    case 'tmdb-tv':
-      return { results: [], keep: {}, message: 'That’s a TV show. Movie Log has movies for now; TV shows come later.' };
+    case 'tmdb-tv': {
+      const ids = await searchIds(`haswbstatement:P4983=${ref.id}`, 5);
+      if (ids.length) return { results: await describe(ids, 'en'), keep: { tmdbTvId: ref.id } };
+      const words = title || ref.words;
+      if (words) return { ...(await fallback(words)), keep: { tmdbTvId: ref.id } };
+      return { results: [], keep: { tmdbTvId: ref.id }, message: 'Wikidata doesn’t know this TMDB link yet. Search by title, or type the show in.' };
+    }
     case 'letterboxd-short':
       return {
         results: [],
@@ -394,7 +433,7 @@ export async function lookupLink(ref: LinkRef, title?: string): Promise<LinkResu
       return {
         results: [],
         keep: { imdbId: ref.id },
-        message: 'Wikidata doesn’t know this IMDb link yet. Search by title, or type the movie in.',
+        message: 'Wikidata doesn’t know this IMDb link yet. Search by title, or type it in.',
       };
     }
     case 'tmdb': {
@@ -419,7 +458,7 @@ async function fallback(words: string): Promise<Omit<LinkResult, 'keep'>> {
     searchedFor: words,
     message: results.length
       ? `Wikidata doesn’t know this link, so these match its title (“${words}”).`
-      : `Wikidata doesn’t know this link, and nothing matches its title (“${words}”). Type the movie in instead.`,
+      : `Wikidata doesn’t know this link, and nothing matches its title (“${words}”). Type it in instead.`,
   };
 }
 
@@ -434,13 +473,22 @@ export interface PersonRef {
 
 export interface MovieDetails {
   wikidataId: string;
+  /** 'show' for a TV show. */
+  kind?: MovieKind;
   title: string;
   originalTitle?: string;
   altTitles: string[];
   description?: string;
+  /** For a show: the year it started, the day it first aired, one episode's length. */
   year?: number;
   releaseDate?: string;
   runtimeMinutes?: number;
+  /** A show's last year (unset while it's running), seasons and episodes. */
+  endYear?: number;
+  seasonCount?: number;
+  episodeCount?: number;
+  /** Who created a show. */
+  creators: PersonRef[];
   directors: PersonRef[];
   writers: PersonRef[];
   cast: { person: PersonRef; character?: string }[];
@@ -450,6 +498,7 @@ export interface MovieDetails {
   originalLanguage?: string;
   collection?: { wikidataId: string; name: string; number?: number };
   tmdbId?: number;
+  tmdbTvId?: number;
   imdbId?: string;
   letterboxdUrl?: string;
   wikipediaUrl?: string;
@@ -457,7 +506,7 @@ export interface MovieDetails {
   posterUrl?: string;
 }
 
-const ANIMATED = new Set(['Q202866', 'Q29168811', 'Q20650540', 'Q581714']);
+const ANIMATED = new Set(['Q202866', 'Q29168811', 'Q20650540', 'Q581714', 'Q63952888', 'Q117467246']);
 const DOCUMENTARY = new Set(['Q93204']);
 /** Scripts besides English whose labels are fetched for people (their names in the movie's own language). */
 const NAME_LANGS = ['ja', 'ru', 'uk', 'be', 'bg', 'sr', 'ka', 'hy', 'el', 'zh', 'ko', 'th', 'hi', 'ar', 'fa', 'he'];
@@ -485,7 +534,7 @@ export function readTime(snak: Snak | undefined): { date?: string; year?: number
 export function referencedIds(movie: Entity): string[] {
   const ids: string[] = [];
   const add = (s: Statement[]) => s.forEach((x) => itemId(x.mainsnak) && ids.push(itemId(x.mainsnak)!));
-  for (const prop of ['P57', 'P58', 'P136', 'P495', 'P364', 'P407', 'P179']) add(statements(movie, prop));
+  for (const prop of ['P57', 'P58', 'P170', 'P136', 'P495', 'P364', 'P407', 'P179']) add(statements(movie, prop));
   const cast = statements(movie, 'P161').length ? statements(movie, 'P161') : statements(movie, 'P725');
   for (const s of cast.slice(0, 10)) {
     const id = itemId(s.mainsnak);
@@ -543,6 +592,14 @@ export function parseMovie(movie: Entity, named: Map<string, Entity>, region?: s
     if (t && !same(t, title) && !same(t, originalTitle) && !altTitles.some((a) => same(a, t))) altTitles.push(t);
   }
 
+  // A TV show, from what kind of thing Wikidata says it is (a TV film is a film), or from the
+  // seasons, episodes or TMDB TV id only shows have.
+  const kinds = statements(movie, 'P31').map((s) => itemId(s.mainsnak));
+  const isFilm = kinds.some((k) => !!k && FILM_CLASSES.includes(k));
+  const show =
+    kinds.some((k) => !!k && SHOW_KINDS.has(k)) ||
+    (!isFilm && ['P4983', 'P2437', 'P1113'].some((p) => statements(movie, p).length > 0));
+
   // Release: the earliest date gives the year; my country's date, when known, the release date.
   const releases = statements(movie, 'P577')
     .map((s) => ({
@@ -554,8 +611,22 @@ export function parseMovie(movie: Entity, named: Map<string, Entity>, region?: s
     .filter((r): r is { time: NonNullable<ReturnType<typeof readTime>>; places: (string | undefined)[] } => !!r.time)
     .sort((a, b) => (a.time.sortKey < b.time.sortKey ? -1 : 1));
   const local = region ? releases.find((r) => r.places.includes(region) && r.time.date) : undefined;
-  const releaseDate = local?.time.date ?? releases.find((r) => r.time.date)?.time.date;
-  const year = releases[0]?.time.year ?? (releaseDate ? Number(releaseDate.slice(0, 4)) : undefined);
+  let releaseDate = local?.time.date ?? releases.find((r) => r.time.date)?.time.date;
+  let year = releases[0]?.time.year ?? (releaseDate ? Number(releaseDate.slice(0, 4)) : undefined);
+
+  // A show runs from its start ("start time", or its first airing) to its end ("end time"); a
+  // miniseries is over once aired. No end: still running.
+  let endYear: number | undefined;
+  if (show) {
+    const start = best(movie, 'P580').map((s) => readTime(s.mainsnak)).find((t) => !!t);
+    if (start && (!releases[0] || start.sortKey < releases[0].time.sortKey)) {
+      year = start.year;
+      releaseDate = start.date;
+    } else releaseDate = releases.find((r) => r.time.date)?.time.date;
+    endYear = best(movie, 'P582').map((s) => readTime(s.mainsnak)?.year).find((y) => !!y);
+    if (!endYear && kinds.includes(MINISERIES)) endYear = releases.at(-1)?.time.year ?? year;
+    if (endYear && year && endYear < year) endYear = undefined;
+  }
 
   // Runtime in minutes, whatever unit it was given in.
   let runtimeMinutes: number | undefined;
@@ -583,7 +654,6 @@ export function parseMovie(movie: Entity, named: Map<string, Entity>, region?: s
   }
 
   // Genres, tidied; animation and documentaries also from what kind of film it is.
-  const kinds = statements(movie, 'P31').map((s) => itemId(s.mainsnak));
   const genreLabels = statements(movie, 'P136').map((s) => named.get(itemId(s.mainsnak) ?? '')?.labels?.en?.value);
   if (kinds.some((k) => k && ANIMATED.has(k))) genreLabels.push('animated film');
   if (kinds.some((k) => k && DOCUMENTARY.has(k))) genreLabels.push('documentary film');
@@ -602,6 +672,7 @@ export function parseMovie(movie: Entity, named: Map<string, Entity>, region?: s
   }
 
   const tmdb = Number(text(best(movie, 'P4947')[0]?.mainsnak));
+  const tmdbTv = Number(text(best(movie, 'P4983')[0]?.mainsnak));
   const imdbId = best(movie, 'P345')
     .map((s) => text(s.mainsnak))
     .find((v) => v && /^tt\d+$/.test(v));
@@ -611,6 +682,7 @@ export function parseMovie(movie: Entity, named: Map<string, Entity>, region?: s
 
   return {
     wikidataId: movie.id,
+    kind: show ? 'show' : undefined,
     title,
     originalTitle,
     altTitles,
@@ -618,6 +690,10 @@ export function parseMovie(movie: Entity, named: Map<string, Entity>, region?: s
     year,
     releaseDate,
     runtimeMinutes,
+    endYear,
+    seasonCount: show ? count(movie, 'P2437') : undefined,
+    episodeCount: show ? count(movie, 'P1113') : undefined,
+    creators: show ? peopleFor('P170') : [],
     directors: peopleFor('P57'),
     writers: peopleFor('P58'),
     cast,
@@ -631,9 +707,10 @@ export function parseMovie(movie: Entity, named: Map<string, Entity>, region?: s
     languages,
     originalLanguage,
     collection,
-    tmdbId: Number.isInteger(tmdb) && tmdb > 0 ? tmdb : undefined,
+    tmdbId: !show && Number.isInteger(tmdb) && tmdb > 0 ? tmdb : undefined,
+    tmdbTvId: show && Number.isInteger(tmdbTv) && tmdbTv > 0 ? tmdbTv : undefined,
     imdbId,
-    letterboxdUrl: slug ? `https://letterboxd.com/film/${slug}/` : undefined,
+    letterboxdUrl: slug && !show ? `https://letterboxd.com/film/${slug}/` : undefined,
     wikipediaUrl: enwiki ? wikipediaUrl('en', enwiki) : ownWiki && originalLanguage ? wikipediaUrl(originalLanguage, ownWiki) : undefined,
   };
 }
@@ -705,13 +782,14 @@ export async function fetchMovie(qid: string, region?: string): Promise<MovieDet
 
 // ---- people ----------------------------------------------------------------------------------
 
-/** What someone did on a film: directed, wrote, or acted in it (voice roles included). */
-export type CreditRole = 'director' | 'writer' | 'cast';
-export const CREDIT_ROLES: CreditRole[] = ['director', 'writer', 'cast'];
+/** What someone did on a film or show: directed, created, wrote, or acted in it (voice roles included). */
+export type CreditRole = 'director' | 'creator' | 'writer' | 'cast';
+export const CREDIT_ROLES: CreditRole[] = ['director', 'creator', 'writer', 'cast'];
 
-/** Search terms for films where this person had this role. */
+/** Search terms for films and shows where this person had this role. */
 const ROLE_TERMS: Record<CreditRole, (qid: string) => string> = {
   director: (q) => `haswbstatement:P57=${q}`,
+  creator: (q) => `haswbstatement:P170=${q}`,
   writer: (q) => `haswbstatement:P58=${q}`,
   cast: (q) => `haswbstatement:P161=${q}|P725=${q}`,
 };
@@ -732,7 +810,7 @@ async function filmSearch(terms: string, limit: number): Promise<{ ids: string[]
   const data = await wikidata({
     action: 'query',
     list: 'search',
-    srsearch: `${terms} ${FILM_FILTER}`,
+    srsearch: `${terms} ${WORK_FILTER}`,
     srnamespace: '0',
     srlimit: String(limit),
     srprop: '',
@@ -748,7 +826,7 @@ export function newestFirst<T extends { year?: number; title: string }>(list: T[
   return [...list].sort((a, b) => (b.year ?? -1) - (a.year ?? -1) || collator.compare(a.title, b.title));
 }
 
-/** The films a person directed, wrote or acted in, from Wikidata, with small posters. */
+/** The films and shows a person directed, created, wrote or acted in, from Wikidata, with small posters. */
 export async function fetchFilmography(qid: string, limit = 50): Promise<Filmography> {
   if (!/^Q\d+$/.test(qid)) return { credits: [], more: false };
   const found = await Promise.all(CREDIT_ROLES.map((role) => filmSearch(ROLE_TERMS[role](qid), limit)));

@@ -150,7 +150,7 @@ test('says what to do when Wikidata is busy, or the phone is offline', async ({ 
   await expect(page.getByRole('link', { name: 'Type it in' })).toBeVisible();
 
   await context.setOffline(true);
-  await expect(page.getByText('You’re offline. Searching needs the internet, but you can type a movie in.')).toBeVisible();
+  await expect(page.getByText('You’re offline. Searching needs the internet, but you can type a movie or show in.')).toBeVisible();
   await context.setOffline(false);
 });
 
@@ -158,12 +158,14 @@ test('types a movie in with a picture, edits it, and deletes it with Undo', asyn
   const errors = watchErrors(page);
   await page.goto('./#/add');
   await page.getByRole('link', { name: 'Type it in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Type a movie in' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Type a movie or TV show in' })).toBeVisible();
+  // A movie unless I say it's a show.
+  await expect(page.getByRole('radio', { name: 'Movie' })).toBeChecked();
   await checkControls(page);
 
   // An empty title is caught first.
   await page.getByRole('button', { name: 'Want to watch' }).click();
-  await expect(page.getByText('Give the movie a title.')).toBeVisible();
+  await expect(page.getByText('Give it a title.')).toBeVisible();
   await expect(page.getByLabel('Title', { exact: true })).toBeFocused();
 
   await page.getByLabel('Title', { exact: true }).fill('Kitchen Light');

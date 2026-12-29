@@ -10,6 +10,8 @@ const qty = (amount: number, unit: string): Snak => ({
   snaktype: 'value',
   datavalue: { type: 'quantity', value: { amount: `+${amount}`, unit: `http://www.wikidata.org/entity/${unit}` } },
 });
+/** A plain number ("number of seasons": no unit). */
+const num = (amount: number): Snak => ({ snaktype: 'value', datavalue: { type: 'quantity', value: { amount: `+${amount}`, unit: '1' } } });
 const mono = (text: string, language: string): Snak => ({ snaktype: 'value', datavalue: { type: 'monolingualtext', value: { text, language } } });
 
 type Rank = Statement['rank'];
@@ -75,6 +77,48 @@ export const PAPER_FOX: Entity = {
   },
 };
 
+/**
+ * A TV series, shaped as Wikidata has real ones: "instance of" television series, start and end
+ * times besides the first airing, numbers of seasons and episodes, creators, an episode's length,
+ * a TMDB TV id. A few episodes' directors are on the series too.
+ */
+export const LANTERN_STREET: Entity = {
+  id: 'Q900003',
+  labels: terms({ en: 'Lantern Street', ja: 'ランタン通り' }),
+  descriptions: terms({ en: '2019 Japanese television series' }),
+  sitelinks: { enwiki: { site: 'enwiki', title: 'Lantern Street (TV series)' } },
+  claims: {
+    P31: [st(item('Q5398426'))],
+    P1476: [st(mono('ランタン通り', 'ja'))],
+    P170: [st(item('Q900103'))],
+    P57: [st(item('Q900101'))],
+    P161: [st(item('Q900206'), { P453: [item('Q900302')] }), st(item('Q900203'))],
+    P136: [st(item('Q900405'))],
+    P495: [st(item('Q900505'))],
+    P364: [st(item('Q900603'))],
+    P577: [st(time('2019-04-07'))],
+    P580: [st(time('2019-04-07'))],
+    P582: [st(time('2023-03-26'))],
+    P2437: [st(num(3))],
+    P1113: [st(num(30))],
+    P2047: [st(qty(50, 'Q7727'))],
+    P4983: [st(str('900003'))],
+    P345: [st(str('tt9000003'))],
+  },
+};
+
+/** A miniseries: aired in one go, so it's over though Wikidata gives no end. */
+export const MOONLIGHT_FERRY: Entity = {
+  id: 'Q900004',
+  labels: terms({ en: 'Moonlight Ferry' }),
+  descriptions: terms({ en: '2021 British miniseries' }),
+  claims: {
+    P31: [st(item('Q1259759'))],
+    P577: [st(time('2021-10-01'))],
+    P1113: [st(num(4))],
+  },
+};
+
 /** The names of what the movies point to, as wbgetentities gives them (labels and descriptions). */
 export const NAMED: Entity[] = [
   { id: 'Q900101', labels: terms({ en: 'Mira Kalnins', ru: 'Мира Калныньш' }) },
@@ -90,10 +134,12 @@ export const NAMED: Entity[] = [
   { id: 'Q900402', labels: terms({ en: 'psychological drama film' }) },
   { id: 'Q900403', labels: terms({ en: 'black-and-white film' }) },
   { id: 'Q900404', labels: terms({ en: 'fantasy film' }) },
+  { id: 'Q900405', labels: terms({ en: 'drama television series' }) },
   { id: 'Q900501', labels: terms({ en: 'Russia' }) },
   { id: 'Q900502', labels: terms({ en: "People's Republic of China" }) },
   { id: 'Q900503', labels: terms({ en: 'Italy' }) },
   { id: 'Q900504', labels: terms({ en: 'United Kingdom' }) },
+  { id: 'Q900505', labels: terms({ en: 'Japan' }) },
   { id: 'Q900601', labels: terms({ en: 'Russian' }) },
   { id: 'Q900602', labels: terms({ en: 'Mandarin Chinese' }) },
   { id: 'Q900603', labels: terms({ en: 'Japanese' }) },
@@ -170,7 +216,9 @@ export interface FakeWiki {
  * Used by the unit tests (as fetch) and by the browser checks (as a route).
  */
 export function wikiAnswer(url: URL, f: FakeWiki = {}): { status: number; body: unknown } {
-  const all = new Map<string, Entity>([...NAMED, ORBIT, PAPER_FOX, ...SEARCH_HITS, ...(f.entities ?? [])].map((e) => [e.id, e]));
+  const all = new Map<string, Entity>(
+    [...NAMED, ORBIT, PAPER_FOX, LANTERN_STREET, MOONLIGHT_FERRY, ...SEARCH_HITS, ...(f.entities ?? [])].map((e) => [e.id, e]),
+  );
   const p = url.searchParams;
   if (url.hostname === 'www.wikidata.org' && url.pathname === '/w/api.php') {
     const action = p.get('action');

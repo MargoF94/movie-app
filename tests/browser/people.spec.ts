@@ -51,7 +51,7 @@ test('names on a movie’s page open the person’s page, with their movies by r
   await expect(directed.getByRole('link').last()).toContainText('The Cartographer’s Dog');
   await expect(directed.getByRole('link').last()).toContainText('Didn’t finish');
   // Not on Wikidata: nothing to look up.
-  await expect(main.getByRole('region', { name: 'Their other movies' })).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'Their other movies and shows' })).toHaveCount(0);
   await checkControls(page);
   await directed.getByRole('link', { name: /The Cartographer’s Dog/ }).click();
   await expect(main.getByRole('heading', { level: 1, name: 'The Cartographer’s Dog' })).toBeVisible();
@@ -109,7 +109,7 @@ test('a person from Wikidata shows a bio and their other movies, to open or add'
   await expect(main.getByRole('region', { name: /Wrote/ })).toContainText('Orbit Station');
 
   // Their other movies: the ones above aren't repeated; the rest can be added.
-  const more = main.getByRole('region', { name: 'Their other movies' });
+  const more = main.getByRole('region', { name: 'Their other movies and shows' });
   await expect(more.getByRole('listitem')).toHaveCount(2);
   await expect(more.getByRole('listitem').first()).toContainText('2012 · Director');
   await expect(more.getByRole('listitem').last()).toContainText('1997 · Actor');
@@ -157,7 +157,7 @@ test('says plainly when Wikidata can’t be reached, and tries again', async ({ 
 
   await page.goto('./#/person/p-okonkwo');
   const main = page.getByRole('main');
-  const more = main.getByRole('region', { name: 'Their other movies' });
+  const more = main.getByRole('region', { name: 'Their other movies and shows' });
   await expect(more.getByRole('alert')).toContainText('Wikidata');
   // Their movies in the library are there all the same.
   await expect(main.getByRole('region', { name: /Directed/ }).getByRole('link')).toHaveCount(2);
@@ -172,7 +172,7 @@ test('says plainly when Wikidata can’t be reached, and tries again', async ({ 
   await context.setOffline(true);
   await page.goto('./#/movie/m-station');
   await main.getByRole('link', { name: 'Sumiko Takamura' }).first().click();
-  await expect(more.getByRole('alert')).toHaveText('You’re offline. Their other movies show when you’re back online.');
+  await expect(more.getByRole('alert')).toHaveText('You’re offline. Their other movies and shows appear when you’re back online.');
   await expect(more.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   await page.goto('./#/movie/m-lanterns');
   await main.getByRole('link', { name: 'Mira Okonkwo-Hale' }).first().click();

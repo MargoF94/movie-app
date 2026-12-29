@@ -103,7 +103,7 @@ test('falls back to the page’s title, and says what it can’t use', async ({ 
   await page.goto('https://www.themoviedb.org/person/900101-mira-kalnins');
   await page.evaluate(() => (window.open = () => null));
   await runBookmark(page, code);
-  await expect(page.getByRole('status').filter({ hasText: 'That TMDB page isn’t a movie.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'That TMDB page isn’t a movie or a TV show.' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

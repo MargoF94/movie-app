@@ -19,16 +19,35 @@ export interface CastMember {
 }
 
 /** A movie watched, or wanted. Its status is worked out from its viewings (see viewings.ts). */
+/** What a record in `movies` is: unset for a movie, 'show' for a TV show (see shows.ts). */
+export type MovieKind = 'show';
+
+/**
+ * A movie or a TV show (kind 'show'). Shows sit in the same collection as movies, as Reading Log
+ * keeps books and fics together, so lists, tags, pins, search and the Library work for both.
+ */
 export interface Movie extends BaseRecord {
+  /** Unset: a movie. 'show': a TV show. */
+  kind?: MovieKind;
   title: string;
   originalTitle?: string;
   /** Romanisation of the original title (e.g. Japanese in Latin letters). */
   titleReading?: string;
   /** The title in other languages (Japanese, Russian…), for searching. */
   altTitles?: string[];
+  /** For a TV show, the year it started. */
   year?: number;
+  /** For a TV show, the day it first aired. */
   releaseDate?: string; // YYYY-MM-DD
+  /** For a TV show, one episode's length. */
   runtimeMinutes?: number;
+  /** A TV show's last year; unset while it's still running. */
+  endYear?: number;
+  /** A TV show's number of seasons and of episodes, as Wikidata (or I) gave them. */
+  seasonCount?: number;
+  episodeCount?: number;
+  /** Who created a TV show. */
+  creatorIds?: string[];
   directorIds: string[];
   writerIds: string[];
   /** The first ten of the cast, in billing order. */
@@ -53,7 +72,10 @@ export interface Movie extends BaseRecord {
   wikidataId?: string;
   /** The movie's Wikipedia article. */
   wikipediaUrl?: string;
+  /** TMDB's movie id (TMDB numbers its TV shows apart: tmdbTvId). */
   tmdbId?: number;
+  /** TMDB's id for a TV show. */
+  tmdbTvId?: number;
   imdbId?: string; // "tt0000000"
   letterboxdUrl?: string;
   /** When it went on the watchlist; unset = not on the watchlist. */
@@ -96,6 +118,9 @@ export interface Viewing extends BaseRecord {
   outcome?: ViewingOutcome;
   /** How far I got, in minutes: where I'm up to while watching, or where I stopped. */
   stoppedAtMinutes?: number;
+  /** For a TV show, how far I got: the season and episode I'm up to, or where I stopped. */
+  stoppedAtSeason?: number;
+  stoppedAtEpisode?: number;
 }
 
 export type ViewingOutcome = 'watching' | 'stopped';

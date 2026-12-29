@@ -1,6 +1,7 @@
 // Backups: the whole library as one JSON file (the same format as library.json), imported back
 // by merging; and movies and viewings as CSV for spreadsheets.
 import { PLACE_LABEL, STATUS_LABEL } from './constants';
+import { isShow } from './shows';
 import { toCsv } from './csv';
 import { countChanges, newer, readLibraryFile, stableStringify, toLibraryFile, type LibraryInfo } from './merge';
 import type { BaseRecord, Collections, NamedRecord, Person } from './types';
@@ -69,10 +70,15 @@ export function moviesCsv(c: Collections): string {
         m.title,
         m.originalTitle,
         m.titleReading,
+        isShow(m) ? 'TV show' : 'Movie',
         m.year,
+        m.endYear,
         m.releaseDate,
         m.runtimeMinutes,
+        m.seasonCount,
+        m.episodeCount,
         people(m.directorIds),
+        people(m.creatorIds),
         people(m.writerIds),
         people(m.cast?.map((x) => x.personId)),
         genres(m.genreIds),
@@ -92,6 +98,7 @@ export function moviesCsv(c: Collections): string {
         m.reviewSpoiler ? 'yes' : '',
         m.notes,
         m.tmdbId,
+        m.tmdbTvId,
         m.imdbId,
         m.letterboxdUrl,
         m.createdAt.slice(0, 10),
@@ -102,10 +109,15 @@ export function moviesCsv(c: Collections): string {
       'Title',
       'Original title',
       'Title reading',
+      'Type',
       'Year',
+      'Last year',
       'Release date',
       'Runtime (min)',
+      'Seasons',
+      'Episodes',
       'Directors',
+      'Created by',
       'Writers',
       'Cast',
       'Genres',
@@ -125,6 +137,7 @@ export function moviesCsv(c: Collections): string {
       'Review is a spoiler',
       'Notes',
       'TMDB id',
+      'TMDB TV id',
       'IMDb id',
       'Letterboxd',
       'Added',
@@ -152,12 +165,32 @@ export function viewingsCsv(c: Collections): string {
       rewatches.has(v.id) ? 'yes' : '',
       isWatching(v) ? 'Still watching' : isStopped(v) ? 'Didn’t finish' : 'Finished',
       v.stoppedAtMinutes,
-      minutesWatched(v, m) || '',
+      v.stoppedAtSeason,
+      v.stoppedAtEpisode,
+      // A show's runtime is one episode's: its minutes are counted once episodes are logged.
+      isShow(m) ? '' : minutesWatched(v, m) || '',
       v.note,
     ];
   });
   return toCsv(
-    ['Date', 'Title', 'Year', 'Where', 'Service', 'Cinema', 'With', 'Format', 'Rating', 'Rewatch', 'Finished', 'Got to (min)', 'Minutes watched', 'Note'],
+    [
+      'Date',
+      'Title',
+      'Year',
+      'Where',
+      'Service',
+      'Cinema',
+      'With',
+      'Format',
+      'Rating',
+      'Rewatch',
+      'Finished',
+      'Got to (min)',
+      'Got to (season)',
+      'Got to (episode)',
+      'Minutes watched',
+      'Note',
+    ],
     rows,
   );
 }

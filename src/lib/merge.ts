@@ -11,8 +11,11 @@ import { COLLECTION_NAMES, type BaseRecord, type Collections, type LibraryFile }
  *      people and collections get wikidataId.
  *   3: statuses: a viewing can be in progress (outcome 'watching', Currently watching) or stopped
  *      without knowing where (outcome 'stopped'). An older app would count both as finished.
+ *   4: TV shows: a movie record can be a show (kind 'show', with endYear, seasonCount,
+ *      episodeCount, creatorIds and tmdbTvId), and a show's viewing says how far I got by season
+ *      and episode. An older app would count shows as movies in Stats and the goal.
  */
-export const LIBRARY_SCHEMA = 3;
+export const LIBRARY_SCHEMA = 4;
 
 export const NEWER_LIBRARY = 'This library was saved by a newer version of the app.';
 

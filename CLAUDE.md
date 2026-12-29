@@ -4,7 +4,7 @@ Notes for Claude sessions picking up this project. User-facing docs are in `READ
 model and phase status are in `PLAN.md`.
 
 ## What this is
-Movie Log: a private, single-user movie log. A Svelte 5 + TypeScript PWA, published to GitHub Pages from
+Movie Log: a private, single-user log of movies and TV shows. A Svelte 5 + TypeScript PWA, published to GitHub Pages from
 this repo (code only). Data lives in IndexedDB on each device and syncs to `library.json` in the user's
 private `movie-data` repo through the GitHub contents API, with a fine-grained token pasted in Settings.
 It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check there before inventing a pattern.
@@ -33,7 +33,7 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | File | Role |
 |---|---|
 | `src/lib/types.ts` | Data model: nine collections (`COLLECTION_NAMES`), `Settings`, `LibraryFile` |
-| `src/lib/store.svelte.ts` | `library`: in-memory copy ($state.raw), `put`/`remove`, `applyRemote`, `status(id)`, `setStatus` (→ `{undo, viewing}`), `logToday` (one tap, usual place), `saveViewing` (rating rule), `deleteViewing`, `updateMovie` (rating, review, favourite, notes; undefined/''/false removes a field) and genres/tags helpers returning an `Undo` |
+| `src/lib/store.svelte.ts` | `library`: in-memory copy ($state.raw), `movies` (movies and shows), `films` / `filmViewings` (movies only: Stats and the goal), `hasShows`, `put`/`remove`, `applyRemote`, `status(id)`, `setStatus` (→ `{undo, viewing}`), `logToday` (one tap, usual place), `saveViewing` (rating rule), `deleteViewing`, `updateMovie` (rating, review, favourite, notes; undefined/''/false removes a field) and genres/tags helpers returning an `Undo` |
 | `src/lib/db.ts` | Dexie database `movie-app`: one table per collection + `meta` (device-only) + `posterFiles` |
 | `src/lib/merge.ts` | Record merge (`newer`), `library.json` format, `LIBRARY_SCHEMA`, `NewerLibraryError` |
 | `src/lib/syncCore.ts` | One sync, step by step (download, merge, save, upload with sha, 409 retry ×3); pure, tested |
@@ -41,9 +41,10 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | `src/lib/github.ts` | GitHub REST client; every error becomes a plain-words `GitHubError` (`transient` = retry by itself) |
 | `src/lib/posters.ts` | Pictures added on the device (`repo:posters/…`), resizing, upload/delete queue |
 | `src/lib/upgrade.ts` | Steps that bring old records up to date (safe twice, keep unknown fields, keep updatedAt) |
+| `src/lib/shows.ts` | TV shows (records in `movies` with `kind: 'show'`), pure: `isShow`, `kindWord`, `KIND_FILTERS`/`ofKind` (the Library's `?type=`), `yearsText` (a show's "2019–2023" / "2021–"; a movie's year), `sizeText`, `progressOf`/`progressWords`/`progressText` (how far: a show's season and episode, a movie's minutes), `countText` ("8 movies, 1 TV show") |
 | `src/lib/viewings.ts` | Statuses: `movieStatus` (worked out, never stored) and `transition` (every change between statuses → records to save, with `fields` for the viewing's details); `isWatching`/`isStopped`/`isFinished` (also read viewings from before schema 3), `activeViewing`, rewatches, minutes watched. Details: `DETAIL_KEYS`, `detailsOf`, `withDetails`, `editViewing` (the sheet's result), `ratingAfter` (the movie's rating follows a new rating on the latest viewing), `suggestions`, `FORMATS`/`splitFormat`/`joinFormat`; `statusLine` (the short line in Library and list rows), `watchedMovieIds` (the store's `watchedIds`) |
 | `src/lib/backup.ts`, `csv.ts` | Backup JSON, import preview, movies/viewings CSV (BOM, formula guard) |
-| `src/lib/wikidata.ts` | Movie details without a key: search (`searchMovies`), links (`parseLink`/`lookupLink`), one movie (`fetchMovie` → `parseMovie`), Wikipedia summary and poster; people: `fetchFilmography` (one search per role: P57, P58, P161\|P725), `fetchPersonInfo` (description, bio, photo); series: `fetchSeries` (P179, oldest first). Both share `filmSearch` (with `FILM_FILTER`). Statement ranks: deprecated skipped, preferred first |
+| `src/lib/wikidata.ts` | Movie details without a key: search (`searchMovies`), links (`parseLink`/`lookupLink`), one movie (`fetchMovie` → `parseMovie`), Wikipedia summary and poster; people: `fetchFilmography` (one search per role: P57, P58, P161\|P725), `fetchPersonInfo` (description, bio, photo); series: `fetchSeries` (P179, oldest first). All share `filmSearch` (with `WORK_FILTER`: films and shows). Shows: `parseMovie` sets `kind: 'show'` from the class or from seasons/episodes/P4983, years from P580/P582, `seasonCount` (P2437), `episodeCount` (P1113), creators (P170, also a filmography role), `tmdbTvId` (P4983); `showDescription` marks results Statement ranks: deprecated skipped, preferred first |
 | `src/lib/bookmarklet.ts` | The "Add to Movie Log" bookmark: `bookmarkletCode(appAddress())` (one line, no spaces or `%`), and what the Add page reads from it: `clipLink` (http(s) only), `titleFromPage` ("Title (Year) — The Movie Database (TMDB)" → "Title (Year)"), `isTmdbPage` |
 | `src/lib/adding.ts` | Details or the type-in form → records (`recordsFromDetails`, `recordsFromForm`), `findDuplicate`, people by `wd-Q…` id or name |
 | `src/lib/browse.ts` | The Library's filters and orders: `FILTERS`, `valuesOf` (a movie's values for one; years and places from finished viewings), `matches` (all on, any capitals; `except` one), `choices` (with counts, the filter's own left out), `label`, `SORTS`, `sortMovies` (missing values last either way; "The/A/An" ignored). Browsing: `BROWSE_KINDS` (genre, tag, country, language, decade, with paths and words), `browseIndex` (counts from `valuesOf`, so they match the filtered Library; deleted genres/tags left out), `libraryLink` |
@@ -85,7 +86,12 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
   arriving meanwhile must not wipe what's being typed.
 - The movie's `rating` is my opinion now; a viewing's keeps the one from that day. Only `ratingAfter()` moves a
   viewing's rating to the movie (a new rating on the latest viewing); nothing copies the movie's back.
-- Field hints go in `aria-describedby`, not inside the `<label>`, so a field's name stays short.
+- Field hints go in `aria-describedby` and outside the `<label>` element (a `div.field` with `label for` and the
+  hint after the input), so a field's name stays short (a hint inside a wrapping label becomes part of the name).
+- TV shows are `movies` records with `kind: 'show'`; test with `isShow()`. Everything lists both, except what
+  counts movies (Stats, the goal), which uses `library.films` / `filmViewings`. Show years with `yearsText()`, not
+  `m.year`. How far into a show is `stoppedAtSeason` / `stoppedAtEpisode` (never minutes: a show's
+  `runtimeMinutes` is one episode's); phase 6 step 2's episode viewings will use `season` / `episode`.
 - Charts: the SVG is `aria-hidden`; keyboards and screen readers use the chart's hidden range input
   (`aria-valuetext`) and its table. Series colours are `--series-1`/`--series-2` (with `--chart-grid`,
   `--chart-axis`), defined in `:root` and in both dark blocks; text in charts uses the text colours, never a

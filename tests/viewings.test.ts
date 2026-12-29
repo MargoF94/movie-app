@@ -72,6 +72,9 @@ describe('changing a status', () => {
     expect(c.movie).not.toHaveProperty('watchlistAt');
     expect(c.upsert).toHaveLength(1);
     expect(c.upsert[0]).toMatchObject({ movieId: 'm', date: '2026-12-22', outcome: 'watching', createdAt: NOW });
+    expect(c.upsert[0]).not.toHaveProperty('stoppedAtMinutes');
+    // How far I already am, when I say.
+    expect(transition(plain(), [], 'watching', { minutes: 30 }, NOW).upsert[0].stoppedAtMinutes).toBe(30);
     // Already watching: nothing to do.
     expect(transition(plain(), [viewing('a', 'm', { outcome: 'watching' })], 'watching', {}, NOW)).toEqual({ upsert: [], remove: [] });
   });
@@ -105,6 +108,21 @@ describe('changing a status', () => {
     const fresh = transition(plain(), [], 'stopped', { date: '2026-12-22' }, NOW).upsert[0];
     expect(fresh).toMatchObject({ outcome: 'stopped', date: '2026-12-22' });
     expect(fresh).not.toHaveProperty('stoppedAtMinutes');
+  });
+
+  it('keeps how far I got in a show by season and episode, and clears it on finishing', () => {
+    const show = movie('m', { kind: 'show' });
+    const started = transition(show, [], 'watching', { date: '2026-12-01', season: 2, episode: 5 }, NOW).upsert[0];
+    expect(started).toMatchObject({ outcome: 'watching', stoppedAtSeason: 2, stoppedAtEpisode: 5 });
+    expect(started).not.toHaveProperty('stoppedAtMinutes');
+    // Stopping keeps it unless told; a new season and episode replace it.
+    const kept = transition(show, [started], 'stopped', {}, NOW).upsert[0];
+    expect(kept).toMatchObject({ id: started.id, outcome: 'stopped', stoppedAtSeason: 2, stoppedAtEpisode: 5 });
+    const later = transition(show, [started], 'stopped', { season: 3, episode: 1 }, NOW).upsert[0];
+    expect(later).toMatchObject({ stoppedAtSeason: 3, stoppedAtEpisode: 1 });
+    // Finishing the show: nothing is left part way.
+    const done = transition(show, [started], 'watched', { date: '2026-12-20' }, NOW).upsert[0];
+    for (const gone of ['outcome', 'stoppedAtSeason', 'stoppedAtEpisode', 'stoppedAtMinutes']) expect(done).not.toHaveProperty(gone);
   });
 
   it('drops the viewing in progress for Want to watch or no status, and keeps finished ones', () => {
@@ -205,6 +223,16 @@ describe('a viewing’s details', () => {
     const next = withDetails(v, { place: 'streaming', service: 'Netflix', rating: 3.5 });
     expect(next).toMatchObject({ id: 'a', date: '2026-12-20', place: 'streaming', service: 'Netflix', rating: 3.5, extra: 'kept' });
     for (const gone of ['venue', 'with', 'format', 'note']) expect(next).not.toHaveProperty(gone);
+  });
+
+  it('change with an edit, a show’s season and episode only when not finished', () => {
+    const watching = editViewing(v, { outcome: 'watching', date: '2026-12-01', season: 2, episode: 5, details: {} });
+    expect(watching).toMatchObject({ outcome: 'watching', stoppedAtSeason: 2, stoppedAtEpisode: 5, extra: 'kept' });
+    const cleared = editViewing(watching, { outcome: 'watching', date: '2026-12-01', details: {} });
+    expect(cleared).not.toHaveProperty('stoppedAtSeason');
+    const finished = editViewing(watching, { date: '2026-12-21', season: 2, episode: 5, details: {} });
+    expect(finished).not.toHaveProperty('stoppedAtSeason');
+    expect(finished).not.toHaveProperty('stoppedAtEpisode');
   });
 
   it('change with an edit, minutes only when not finished', () => {

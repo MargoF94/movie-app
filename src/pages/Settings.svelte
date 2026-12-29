@@ -250,14 +250,14 @@
   <section class="card stack" aria-labelledby="clip-h">
     <h2 id="clip-h">Add from TMDB</h2>
     <p class="flat small">
-      A bookmark that adds the movie you’re looking at on TMDB (it works on IMDb, Letterboxd and Wikipedia too). It
-      opens Movie Log’s Add page with that movie, and you choose how to add it.
+      A bookmark that adds the movie or TV show you’re looking at on TMDB (it works on IMDb, Letterboxd and Wikipedia
+      too). It opens Movie Log’s Add page with it, and you choose how to add it.
     </p>
 
     <h3 class="small">On a computer</h3>
     <p class="flat small">
       Drag this button to your bookmarks bar (if the bar is hidden, show it with Ctrl+Shift+B, or ⌘+Shift+B on a Mac).
-      Then, on a movie’s page, click the bookmark.
+      Then, on a movie’s or TV show’s page, click the bookmark.
     </p>
     <p class="flat">
       <a
@@ -284,7 +284,7 @@
         bookmark. Name it “Add to Movie Log”, replace its address with what you copied, and tap <strong>Done</strong>.
       </li>
       <li>
-        To use it, on a movie’s page on TMDB tap the address bar, type “Add to Movie Log”, and tap the bookmark when
+        To use it, on a movie’s or show’s page on TMDB tap the address bar, type “Add to Movie Log”, and tap the bookmark when
         Safari suggests it.
       </li>
     </ol>

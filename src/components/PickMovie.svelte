@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { STATUS_LABEL } from '../lib/constants';
   import { pickMovies } from '../lib/diary';
+  import { isShow, yearsText } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import type { Movie } from '../lib/types';
   import Icon from './Icon.svelte';
@@ -72,7 +73,7 @@
               <Poster movie={m} width="40px" />
               <span class="text">
                 <strong>{m.title}</strong>
-                <span class="small muted">{[m.year, st === 'none' ? '' : STATUS_LABEL[st]].filter(Boolean).join(' · ')}</span>
+                <span class="small muted">{[isShow(m) ? 'TV show' : '', yearsText(m), st === 'none' ? '' : STATUS_LABEL[st]].filter(Boolean).join(' · ')}</span>
               </span>
             </button>
           </li>

@@ -1,6 +1,7 @@
 // Home's sections, worked out from the library, and the order I choose for them (as Reading Log's).
 // Pure, so they can be tested without a screen.
 import { isDay, shiftMonth } from './diary';
+import { progressText } from './shows';
 import type { Movie, Status, Viewing } from './types';
 import { formatDate } from './util';
 import { isFinished, isStopped, sortViewings } from './viewings';
@@ -114,12 +115,13 @@ export function didntFinish(movies: Movie[], viewingsOf: (id: string) => Viewing
   );
 }
 
-/** "Stopped Aug 2, 2026, at 40 of 108 min", "Stopped at 40 min", "Stopped Aug 2, 2026", "Stopped part way". */
+/**
+ * "Stopped Aug 2, 2026, at 40 of 108 min", "Stopped at 40 min", "Stopped Aug 2, 2026", "Stopped
+ * part way"; for a show, "Stopped Aug 2, 2026, at season 2, episode 5".
+ */
 export function stoppedLine(movie: Movie, v: Viewing): string {
-  const at =
-    v.stoppedAtMinutes !== undefined && v.stoppedAtMinutes !== null
-      ? `at ${v.stoppedAtMinutes}${movie.runtimeMinutes ? ` of ${movie.runtimeMinutes}` : ''} min`
-      : '';
+  const far = progressText(v, movie, true);
+  const at = far ? `at ${far}` : '';
   if (isDay(v.date)) return `Stopped ${formatDate(v.date)}${at ? `, ${at}` : ''}`;
   return at ? `Stopped ${at}` : 'Stopped part way';
 }

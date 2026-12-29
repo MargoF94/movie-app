@@ -5,13 +5,15 @@
   // A movie's poster at 2:3: Wikipedia's picture, one I added, or a drawn one with the title and
   // year. `preview` shows a picture that isn't saved yet (picked in the form). `width` is in
   // pixels or any CSS length. The picture is decorative: the title is always written next to it.
+  // A TV show's poster has a small "TV" in its corner (screens say "TV show" in words too).
+  import type { MovieKind } from '../lib/types';
   let {
     movie,
     width = 120,
     preview = undefined,
     eager = false,
   }: {
-    movie: { title: string; year?: number; posterUrl?: string };
+    movie: { title: string; year?: number; posterUrl?: string; kind?: MovieKind };
     width?: number | string;
     preview?: string;
     eager?: boolean;
@@ -66,10 +68,12 @@
       <span class="initial">{initial}</span>
     </div>
   {/if}
+  {#if movie.kind === 'show'}<span class="tv" aria-hidden="true">TV</span>{/if}
 </div>
 
 <style>
   .poster {
+    position: relative;
     aspect-ratio: 2 / 3;
     border-radius: 4px;
     overflow: hidden;
@@ -77,6 +81,20 @@
     flex-shrink: 0;
     background: var(--surface-2);
     container-type: inline-size;
+  }
+
+  .tv {
+    position: absolute;
+    top: 5cqi;
+    left: 5cqi;
+    font-size: clamp(8px, 9cqi, 12px);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    padding: 0.25em 0.4em;
+    border-radius: 3px;
+    background: rgb(12 10 16 / 0.78);
+    color: #fff;
   }
 
   img {

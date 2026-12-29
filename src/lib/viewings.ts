@@ -2,6 +2,7 @@
 // rewatches, and how many minutes were watched. Changing a status (transition) works out which
 // viewings to add, change or remove, as Reading Log does with its read-throughs.
 import { PLACE_LABEL, STATUS_LABEL } from './constants';
+import { isShow, progressText } from './shows';
 import type { Movie, Place, Status, Viewing, ViewingOutcome } from './types';
 import { formatDate, newId } from './util';
 
@@ -97,15 +98,24 @@ export interface ViewingEdit {
   outcome?: ViewingOutcome;
   /** Unset: don't remember. */
   date?: string;
-  /** How far I got; kept only when not finished. */
+  /** How far I got; kept only when not finished. Minutes for a movie, season and episode for a show. */
   minutes?: number;
+  season?: number;
+  episode?: number;
   details: ViewingDetails;
+}
+
+/** The viewing without how far it got (once finished). */
+function withoutProgress(v: Viewing): Viewing {
+  const { stoppedAtMinutes: _m, stoppedAtSeason: _s, stoppedAtEpisode: _e, ...rest } = v;
+  return rest as Viewing;
 }
 
 /** One viewing after editing it in the sheet. Fields this version doesn't know stay. */
 export function editViewing(v: Viewing, e: ViewingEdit): Viewing {
-  const { outcome: _o, stoppedAtMinutes: _m, date: _d, ...rest } = v;
-  const next = tidy({ ...(rest as Viewing), date: e.date, outcome: e.outcome, stoppedAtMinutes: e.outcome ? e.minutes : undefined });
+  const { outcome: _o, date: _d, ...rest } = withoutProgress(v);
+  const far = e.outcome ? { stoppedAtMinutes: e.minutes, stoppedAtSeason: e.season, stoppedAtEpisode: e.episode } : {};
+  const next = tidy({ ...(rest as Viewing), date: e.date, outcome: e.outcome, ...far });
   return withDetails(next, e.details);
 }
 
@@ -132,8 +142,10 @@ export interface StatusChange {
 export interface StatusDetails {
   /** The day (YYYY-MM-DD) it was watched, started or stopped; unset: don't remember. */
   date?: string;
-  /** How far I got, for Didn't finish. */
+  /** How far I got, for Didn't finish: minutes into a movie, or a show's season and episode. */
   minutes?: number;
+  season?: number;
+  episode?: number;
   /** Where, who with, format, rating that day, note. When given, they replace the in-progress viewing's. */
   fields?: ViewingDetails;
 }
@@ -181,16 +193,24 @@ export function transition(movie: Movie, viewings: Viewing[], target: Status, de
       return { movie: { ...movie, watchlistAt: now }, upsert: [], remove: active ? [active] : [] };
     case 'watching':
       if (active) return none();
-      return logged(create('watching'));
+      // How far I already am, when I said: minutes into a movie, or a show's season and episode.
+      return logged(
+        create('watching', { stoppedAtMinutes: details.minutes, stoppedAtSeason: details.season, stoppedAtEpisode: details.episode }),
+      );
     case 'watched': {
       if (!active) return logged(create());
-      const { outcome: _o, stoppedAtMinutes: _m, ...rest } = active;
+      const { outcome: _o, ...rest } = withoutProgress(active);
       return logged(update(rest as Viewing, { date: details.date }), active);
     }
     case 'stopped': {
-      const minutes = details.minutes ?? active?.stoppedAtMinutes;
-      if (!active) return logged(create('stopped', { stoppedAtMinutes: minutes }));
-      return logged(update(active, { outcome: 'stopped', date: details.date, stoppedAtMinutes: minutes }), active);
+      // Where I stopped: as given, else as far as the viewing in progress had got.
+      const far = {
+        stoppedAtMinutes: details.minutes ?? active?.stoppedAtMinutes,
+        stoppedAtSeason: details.season ?? active?.stoppedAtSeason,
+        stoppedAtEpisode: details.episode ?? active?.stoppedAtEpisode,
+      };
+      if (!active) return logged(create('stopped', far));
+      return logged(update(active, { outcome: 'stopped', date: details.date, ...far }), active);
     }
     case 'none':
       if (status === 'want') return { movie: offWatchlist(), upsert: [], remove: [] };
@@ -295,6 +315,9 @@ export function statusLine(movie: Movie, viewings: Viewing[], status: Status): s
   const vs = viewings.filter((v) => !v.deleted);
   if (status === 'watching') {
     const v = activeViewing(vs);
+    // A show: how far I am says more than the day I started.
+    const far = v && isShow(movie) ? progressText(v, movie) : undefined;
+    if (far) return `Up to ${far}`;
     return v?.date ? `Started ${formatDate(v.date)}` : 'Currently watching';
   }
   if (status === 'want') return `Added ${formatDate((movie.watchlistAt ?? movie.createdAt).slice(0, 10))}`;

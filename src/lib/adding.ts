@@ -1,9 +1,10 @@
-// Turning movie details (from Wikidata, or typed in) into records, and spotting movies already in
-// the library. Pure functions: the store saves what they return.
+// Turning movie and TV show details (from Wikidata, or typed in) into records, and spotting ones
+// already in the library. Pure functions: the store saves what they return.
 //
 // Records made from Wikidata get ids from Wikidata's (people and series "wd-Q55400", genres
 // "g-drama"), so two devices adding the same person, series or genre never make two records.
 import { GENRES } from './genres';
+import { isShow } from './shows';
 import type { Collections, Movie, MovieCollection, NamedRecord, Person } from './types';
 import { formatDate, newId, normalize, toDateString, today } from './util';
 import type { StatusDetails } from './viewings';
@@ -52,7 +53,10 @@ function tidy<T extends object>(record: T, keepLists: string[] = []): T {
 
 const MOVIE_LISTS = ['directorIds', 'writerIds', 'cast', 'genreIds', 'tagIds', 'countries', 'languages'];
 
-/** A movie already in the library that is the same as this one: same Wikidata, TMDB or IMDb id, or same title and year. */
+/**
+ * A movie or show already in the library that is the same as this one: same Wikidata, TMDB or IMDb
+ * id, or the same kind (movie or show) with the same title and year.
+ */
 export function findDuplicate(movies: Movie[], m: Partial<Movie>): Movie | undefined {
   const live = movies.filter((x) => !x.deleted && x.id !== m.id);
   if (m.wikidataId) {
@@ -61,6 +65,10 @@ export function findDuplicate(movies: Movie[], m: Partial<Movie>): Movie | undef
   }
   if (m.tmdbId) {
     const hit = live.find((x) => x.tmdbId === m.tmdbId);
+    if (hit) return hit;
+  }
+  if (m.tmdbTvId) {
+    const hit = live.find((x) => x.tmdbTvId === m.tmdbTvId);
     if (hit) return hit;
   }
   if (m.imdbId) {
@@ -73,6 +81,7 @@ export function findDuplicate(movies: Movie[], m: Partial<Movie>): Movie | undef
     (x) =>
       // Two movies Wikidata tells apart are different, whatever their titles.
       !(m.wikidataId && x.wikidataId && m.wikidataId !== x.wikidataId) &&
+      isShow(x) === isShow(m) &&
       (x.year ?? null) === (m.year ?? null) &&
       [x.title, x.originalTitle].some((t) => !!t && titles.has(normalize(t))),
   );
@@ -122,10 +131,10 @@ export interface AddOptions {
   /** Add it to the watchlist. */
   watchlist?: boolean;
   /** What a pasted link told (kept when Wikidata doesn't have it). */
-  keep?: { tmdbId?: number; imdbId?: string; letterboxdUrl?: string };
+  keep?: { tmdbId?: number; tmdbTvId?: number; imdbId?: string; letterboxdUrl?: string };
 }
 
-/** The records for a movie from Wikidata. */
+/** The records for a movie or TV show from Wikidata. */
 export function recordsFromDetails(d: MovieDetails, existing: Existing, opts: AddOptions): NewRecords {
   const { now } = opts;
   const people = new Map<string, Person>();
@@ -134,7 +143,9 @@ export function recordsFromDetails(d: MovieDetails, existing: Existing, opts: Ad
     if (record) people.set(record.id, record);
     return id;
   };
+  const show = d.kind === 'show';
   const directorIds = d.directors.map(idFor);
+  const creatorIds = d.creators.map(idFor);
   const writerIds = d.writers.map(idFor);
   const cast = d.cast.map((c) => tidy({ personId: idFor(c.person), character: c.character }));
 
@@ -172,12 +183,17 @@ export function recordsFromDetails(d: MovieDetails, existing: Existing, opts: Ad
       id: opts.id ?? newId(),
       createdAt: now,
       updatedAt: now,
+      kind: d.kind,
       title: d.title,
       originalTitle: d.originalTitle,
       altTitles: d.altTitles,
       year: d.year,
       releaseDate: d.releaseDate,
       runtimeMinutes: d.runtimeMinutes,
+      endYear: d.endYear,
+      seasonCount: d.seasonCount,
+      episodeCount: d.episodeCount,
+      creatorIds: creatorIds.length ? [...new Set(creatorIds)] : undefined,
       directorIds: [...new Set(directorIds)],
       writerIds: [...new Set(writerIds)],
       cast,
@@ -193,9 +209,12 @@ export function recordsFromDetails(d: MovieDetails, existing: Existing, opts: Ad
       collectionNumber: d.collection?.number,
       wikidataId: d.wikidataId,
       wikipediaUrl: d.wikipediaUrl,
-      tmdbId: d.tmdbId ?? opts.keep?.tmdbId,
+      // What a link told goes with the kind it's for: TMDB's movie and TV numbers differ, and
+      // Letterboxd has movies only.
+      tmdbId: d.tmdbId ?? (show ? undefined : opts.keep?.tmdbId),
+      tmdbTvId: d.tmdbTvId ?? (show ? opts.keep?.tmdbTvId : undefined),
       imdbId: d.imdbId ?? opts.keep?.imdbId,
-      letterboxdUrl: d.letterboxdUrl ?? opts.keep?.letterboxdUrl,
+      letterboxdUrl: d.letterboxdUrl ?? (show ? undefined : opts.keep?.letterboxdUrl),
       watchlistAt: opts.watchlist ? now : undefined,
     },
     MOVIE_LISTS,
@@ -203,15 +222,24 @@ export function recordsFromDetails(d: MovieDetails, existing: Existing, opts: Ad
   return { movie, people: [...people.values()], genres, collections };
 }
 
-/** What the form for typing a movie in (or editing its details) collects. */
+/** What the form for typing a movie or show in (or editing its details) collects. */
 export interface MovieForm {
+  kind: 'movie' | 'show';
   title: string;
   originalTitle: string;
   titleReading: string;
+  /** For a show, the year it started. */
   year: string;
+  /** For a show, its last year: empty while it's still running. */
+  endYear: string;
+  seasonCount: string;
+  episodeCount: string;
+  /** For a show, one episode's length. */
   runtimeMinutes: string;
   /** Names, separated by commas. */
   directors: string;
+  /** A show's creators: names, separated by commas. */
+  creators: string;
   genreIds: string[];
   /** Genres typed in that don't exist yet. */
   newGenres: string[];
@@ -258,7 +286,9 @@ export function recordsFromForm(
   opts: { now: string; base?: Movie; watchlist?: boolean; id?: string },
 ): NewRecords {
   const { now, base } = opts;
+  const show = form.kind === 'show';
   const people = peopleByName(form.directors.split(','), existing.people, now);
+  const creators = peopleByName(show ? form.creators.split(',') : [], [...people.records, ...existing.people], now);
   const genres: NamedRecord[] = [];
   const genreIds = [...form.genreIds];
   for (const raw of form.newGenres) {
@@ -287,11 +317,17 @@ export function recordsFromForm(
     {
       ...(base ?? { id: opts.id ?? newId(), createdAt: now, tagIds: [], writerIds: [], cast: [] }),
       updatedAt: now,
+      kind: show ? 'show' : undefined,
       title: form.title.trim(),
       originalTitle: form.originalTitle.trim() || undefined,
       titleReading: form.titleReading.trim() || undefined,
       year: toNumber(form.year),
       runtimeMinutes: toNumber(form.runtimeMinutes),
+      // A show's own details; a movie has none (they go if a show is changed into a movie).
+      endYear: show ? toNumber(form.endYear) : undefined,
+      seasonCount: show ? toNumber(form.seasonCount) : undefined,
+      episodeCount: show ? toNumber(form.episodeCount) : undefined,
+      creatorIds: show && creators.ids.length ? creators.ids : undefined,
       directorIds: people.ids,
       genreIds: [...new Set(genreIds)],
       tagIds: [...new Set(tagIds)],
@@ -305,21 +341,28 @@ export function recordsFromForm(
     } as Movie,
     MOVIE_LISTS,
   );
-  return { movie, people: people.records, genres, tags, collections: [] };
+  return { movie, people: [...people.records, ...creators.records], genres, tags, collections: [] };
 }
 
 /** The form's starting values for a movie (empty for a new one). */
 export function formFor(movie: Movie | undefined, people: Map<string, Person>): MovieForm {
+  const names = (ids: string[] | undefined) =>
+    (ids ?? [])
+      .map((id) => people.get(id)?.name)
+      .filter(Boolean)
+      .join(', ');
   return {
+    kind: isShow(movie) ? 'show' : 'movie',
     title: movie?.title ?? '',
     originalTitle: movie?.originalTitle ?? '',
     titleReading: movie?.titleReading ?? '',
     year: movie?.year ? String(movie.year) : '',
+    endYear: movie?.endYear ? String(movie.endYear) : '',
+    seasonCount: movie?.seasonCount ? String(movie.seasonCount) : '',
+    episodeCount: movie?.episodeCount ? String(movie.episodeCount) : '',
     runtimeMinutes: movie?.runtimeMinutes ? String(movie.runtimeMinutes) : '',
-    directors: (movie?.directorIds ?? [])
-      .map((id) => people.get(id)?.name)
-      .filter(Boolean)
-      .join(', '),
+    directors: names(movie?.directorIds),
+    creators: names(movie?.creatorIds),
     genreIds: [...(movie?.genreIds ?? [])],
     newGenres: [],
     tagIds: [...(movie?.tagIds ?? [])],

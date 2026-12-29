@@ -13,6 +13,7 @@
   import StarRating, { ratingText } from '../components/StarRating.svelte';
   import { STATUS_LABEL } from '../lib/constants';
   import { creditsByRole, personStats, ROLE_HEADING, ROLE_WORD, ROLES } from '../lib/people';
+  import { countText, isShow, yearsText } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import { plural } from '../lib/util';
   import { fetchFilmography, fetchPersonInfo, LookupError, type PersonCredit } from '../lib/wikidata';
@@ -54,7 +55,7 @@
     if (!q) return;
     // Offline, what was already fetched while the app was open still shows.
     if (!navigator.onLine && !worksCache.has(q)) {
-      worksError = 'You’re offline. Their other movies show when you’re back online.';
+      worksError = 'You’re offline. Their other movies and shows appear when you’re back online.';
       return;
     }
     loading = true;
@@ -66,7 +67,7 @@
     loading = false;
     if (i.status === 'fulfilled') info = i.value;
     if (w.status === 'fulfilled') works = w.value;
-    else worksError = w.reason instanceof LookupError ? w.reason.message : 'Couldn’t get their movies from Wikidata. Try again.';
+    else worksError = w.reason instanceof LookupError ? w.reason.message : 'Couldn’t get their movies and shows from Wikidata. Try again.';
   }
 
   // Their movies from Wikidata that aren't listed above already. One may still be in the library
@@ -87,9 +88,11 @@
   // Only real Wikipedia addresses become links.
   const wikipedia = $derived(info?.wikipediaUrl && /^https:\/\/en\.wikipedia\.org\/wiki\//.test(info.wikipediaUrl) ? info.wikipediaUrl : undefined);
 
+  /** Their movies and shows in the library, each once. */
+  const theirs = $derived([...new Map(ROLES.flatMap((r) => credits[r]).map((c) => [c.movie.id, c.movie])).values()]);
   const summary = $derived.by(() => {
     if (!stats.movies) return 'None of their movies are in your library yet.';
-    const parts = [`${plural(stats.movies, 'movie')} in your library`, `${stats.watched} watched`];
+    const parts = [`${countText(theirs)} in your library`, `${stats.watched} watched`];
     // A no-break space keeps the star with its number.
     if (stats.average !== undefined) parts.push(`your average ${stats.average}\u00a0★`);
     return parts.join(' · ');
@@ -142,7 +145,7 @@
                   <Poster movie={c.movie} width="52px" />
                   <span class="what">
                     <span class="title">{c.movie.title}</span>
-                    <span class="small muted">{[c.movie.year, c.character ? `as ${c.character}` : ''].filter(Boolean).join(' · ')}</span>
+                    <span class="small muted">{[isShow(c.movie) ? 'TV show' : '', yearsText(c.movie), c.character ? `as ${c.character}` : ''].filter(Boolean).join(' · ')}</span>
                     {#if status !== 'none'}<span class="small">{STATUS_LABEL[status]}</span>{/if}
                     {#if c.movie.rating}<StarRating value={c.movie.rating} size={14} />{/if}
                   </span>
@@ -156,9 +159,9 @@
 
     {#if qid}
       <section class="stack tight" aria-labelledby="more-h" aria-busy={loading}>
-        <h2 id="more-h">Their other movies</h2>
+        <h2 id="more-h">Their other movies and shows</h2>
         {#if loading}
-          <p class="flat small muted" role="status">Getting their movies from Wikidata…</p>
+          <p class="flat small muted" role="status">Getting their movies and shows from Wikidata…</p>
         {:else if worksError}
           <p class="flat small" role="alert">{worksError}</p>
           {#if navigator.onLine}
@@ -166,13 +169,13 @@
           {/if}
         {:else if works}
           {#if !others.length}
-            <p class="flat small muted">Wikidata doesn’t list other movies for them.</p>
+            <p class="flat small muted">Wikidata doesn’t list other movies or shows for them.</p>
           {:else}
             <ul class="credits">
               {#each others as c (c.wikidataId)}
                 {@const have = inLibrary(c)}
                 <li class="other">
-                  <Poster movie={{ title: c.title, year: c.year, posterUrl: c.thumbnail }} width="52px" />
+                  <Poster movie={{ title: c.title, year: c.year, posterUrl: c.thumbnail, kind: c.kind }} width="52px" />
                   <span class="what">
                     <span class="title">{c.title}</span>
                     <span class="small muted">{[c.year, roleWords(c)].filter(Boolean).join(' · ')}</span>

@@ -2,6 +2,7 @@
 // through library.put() (or the helpers below, which call it), so it is stamped, saved on
 // this device and synced.
 import { defaultSettings } from './constants';
+import { isShow } from './shows';
 import * as db from './db';
 import { emptyCollections, mergeCollections, newer } from './merge';
 import { COLLECTION_NAMES } from './types';
@@ -36,6 +37,11 @@ class Library {
   viewings = $derived(sortViewings(this.data.viewings.filter((v) => !v.deleted && this.moviesById.has(v.movieId))));
   /** The movies watched all the way through at least once. */
   watchedIds = $derived(watchedMovieIds(this.viewings));
+  /** Movies without TV shows, and their viewings: what Stats and the yearly goal count for now. */
+  films = $derived(this.movies.filter((m) => !isShow(m)));
+  filmViewings = $derived(this.viewings.filter((v) => !isShow(this.moviesById.get(v.movieId))));
+  /** Whether the library has a TV show (screens that count movies only then say so). */
+  hasShows = $derived(this.movies.some(isShow));
 
   viewingsByMovie = $derived.by(() => {
     const map = new Map<string, Viewing[]>();

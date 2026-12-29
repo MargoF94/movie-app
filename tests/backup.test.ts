@@ -31,6 +31,18 @@ describe('movies.csv and viewings.csv', () => {
     expect(rows.find((r) => r.Title === 'The Cartographer’s Dog')!.Status).toBe('Didn’t finish');
     expect(rows.find((r) => r.Title === 'Night Market Detectives')!['On watchlist since']).toBe('2026-03-10');
     expect(rows).toHaveLength(8);
+    expect(new Set(rows.map((r) => r.Type))).toEqual(new Set(['Movie']));
+  });
+
+  it('marks TV shows, with their years, seasons, episodes and creators', () => {
+    const c = parseLibraryFile(sample);
+    c.people.push({ id: 'p-cr', name: 'Haru Sato', altNames: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
+    c.movies.push(movie('s1', { kind: 'show', title: 'Lantern Street', year: 2019, endYear: 2023, seasonCount: 3, episodeCount: 30, runtimeMinutes: 50, creatorIds: ['p-cr'], tmdbTvId: 900003 }));
+    c.viewings.push({ id: 'vs', movieId: 's1', outcome: 'watching', stoppedAtSeason: 2, stoppedAtEpisode: 5, date: '2026-12-01', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' });
+    const show = csvObjects(moviesCsv(c)).find((r) => r.Title === 'Lantern Street')!;
+    expect(show).toMatchObject({ Type: 'TV show', Year: '2019', 'Last year': '2023', Seasons: '3', Episodes: '30', 'Created by': 'Haru Sato', 'TMDB TV id': '900003', Status: 'Currently watching' });
+    const v = csvObjects(viewingsCsv(c)).find((r) => r.Title === 'Lantern Street')!;
+    expect(v).toMatchObject({ Finished: 'Still watching', 'Got to (season)': '2', 'Got to (episode)': '5', 'Minutes watched': '' });
   });
 
   it('lists viewings oldest first, with rewatches and minutes watched', () => {

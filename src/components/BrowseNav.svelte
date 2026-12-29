@@ -1,18 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { BROWSE_KINDS } from '../lib/browse';
+  import { library } from '../lib/store.svelte';
 
   // The row of links at the top of the Library and its pages (as in Reading Log's BrowseNav).
   // Scrolls sideways when it's wider than the screen, with the page that's open brought into view.
   let { current }: { current: string } = $props();
 
-  const LINKS = [
-    { href: '#/library', label: 'Movies', key: 'library' },
+  // Once there's a TV show, the first link holds both (not "All": the status tabs under it start with All).
+  const LINKS = $derived([
+    { href: '#/library', label: library.hasShows ? 'Movies and TV' : 'Movies', key: 'library' },
     { href: '#/lists', label: 'Lists', key: 'lists' },
     { href: '#/people', label: 'People', key: 'people' },
     { href: '#/series', label: 'Series', key: 'series' },
     ...BROWSE_KINDS.map((k) => ({ href: `#/browse/${k.path}`, label: k.label, key: k.path })),
-  ];
+  ]);
 
   let nav: HTMLElement;
 

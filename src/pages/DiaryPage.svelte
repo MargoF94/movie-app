@@ -25,6 +25,7 @@
     type DiaryEntry,
   } from '../lib/diary';
   import { router } from '../lib/router.svelte';
+  import { isShow, progressText, yearsText } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Movie } from '../lib/types';
@@ -172,13 +173,14 @@
       <Poster movie={e.movie} width="44px" />
       <span class="text">
         <strong>{e.movie.title}</strong>
-        {#if e.movie.year}<span class="small muted">{e.movie.year}</span>{/if}
+        {#if e.movie.year || isShow(e.movie)}<span class="small muted">{[isShow(e.movie) ? 'TV show' : '', yearsText(e.movie)].filter(Boolean).join(' · ')}</span>{/if}
         {#if v.rating || e.rewatch || e.stopped}
           <span class="small marks">
             {#if v.rating}<StarRating value={v.rating} size={13} />{/if}
             {#if e.rewatch}<span class="mark"><Icon name="repeat" size={14} /> Rewatch</span>{/if}
             {#if e.stopped}
-              <span class="mark"><Icon name="stop" size={14} /> Didn’t finish{v.stoppedAtMinutes !== undefined ? ` at ${v.stoppedAtMinutes} min` : ''}</span>
+              {@const far = progressText(v, e.movie)}
+              <span class="mark"><Icon name="stop" size={14} /> Didn’t finish{far ? ` at ${far}` : ''}</span>
             {/if}
           </span>
         {/if}
@@ -318,6 +320,7 @@
   finishing={!!active}
   viewing={active}
   runtime={logging?.runtimeMinutes}
+  show={isShow(logging ?? undefined) ? logging! : undefined}
   movieTitle={logging?.title ?? ''}
   onclose={stopLogging}
   onsave={(f) => {
@@ -332,6 +335,7 @@
   mode="edit"
   viewing={editing?.viewing}
   runtime={editing?.movie.runtimeMinutes}
+  show={isShow(editing?.movie) ? editing!.movie : undefined}
   movieTitle={editing?.movie.title ?? ''}
   onclose={() => (editing = null)}
   onsave={(f) => {

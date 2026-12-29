@@ -1,6 +1,6 @@
 # Movie Log
 
-A private log of the movies I watch: every viewing, ratings, reviews, a watchlist, lists and stats.
+A private log of the movies and TV shows I watch: every viewing, ratings, reviews, a watchlist, lists and stats.
 It runs entirely in the browser, hosted on GitHub Pages, and installs on an iPhone from Safari. The
 library is kept on each device and synced through a private GitHub repository (`movie-data`).
 No server, no account, no ads, no trackers.
@@ -13,11 +13,16 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
 2. Install it: Share → **Add to Home Screen**.
 3. **Settings → Sync:** your GitHub user name, `movie-data`, and a fine-grained token limited to that
    repository with *Contents: Read and write*. The app shows the steps. Do this once on each device.
-4. **Add** a movie by searching its title (in any language), pasting a Wikipedia, IMDb, Letterboxd or
+4. **Add** a movie or TV show by searching its title (in any language), pasting a Wikipedia, IMDb, Letterboxd or
    TMDB link, or typing it in. Details and posters come from Wikidata and Wikipedia, with no key or account.
    Add it as **Watched** (it asks which day), **Currently watching** or **Want to watch**.
-   **Settings → Add from TMDB** has a bookmark that opens this for the movie page you're on (TMDB, IMDb,
+   **Settings → Add from TMDB** has a bookmark that opens this for the movie or show page you're on (TMDB, IMDb,
    Letterboxd or Wikipedia): drag it to the bookmarks bar on a computer, or copy it into Safari on iPhone.
+   **TV shows** are marked "TV show" in the results and "TV" on their posters. A show's page has its years
+   ("2019–2023", or "2021–" while it's running), seasons and episodes, and who created it. For a show, one
+   tap is **Start watching**; how far you are (season and episode) goes in **Edit viewing**, and **Didn't
+   finish** asks how far you got. The Library shows **Both**, **Movies** or **TV shows**; Stats and the
+   yearly goal count movies only for now.
 5. **Home** shows your pinned movies, what you're watching, this year's goal, the movies you watched in the
    last 12 months (newest first; **Show all** when there are more than 12), the ones you didn't finish (with
    how far you got), six picks from your watchlist (a new set each day), what you added lately, and what's in

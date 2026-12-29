@@ -1,14 +1,14 @@
-// A person's movies in the library: by role, with counts and my average rating. Roles come from
-// the movies (directorIds, writerIds, cast), never stored on the person.
+// A person's movies and TV shows in the library: by role, with counts and my average rating. Roles
+// come from the movies and shows (directorIds, creatorIds, writerIds, cast), never stored on the person.
 import type { Movie, Person, Viewing } from './types';
 import { collator, normalize } from './util';
 import { isFinished } from './viewings';
 
-export type Role = 'director' | 'writer' | 'cast';
-export const ROLES: Role[] = ['director', 'writer', 'cast'];
-export const ROLE_HEADING: Record<Role, string> = { director: 'Directed', writer: 'Wrote', cast: 'Acted in' };
+export type Role = 'director' | 'creator' | 'writer' | 'cast';
+export const ROLES: Role[] = ['director', 'creator', 'writer', 'cast'];
+export const ROLE_HEADING: Record<Role, string> = { director: 'Directed', creator: 'Created', writer: 'Wrote', cast: 'Acted in' };
 /** For one film: "Director, writer". */
-export const ROLE_WORD: Record<Role, string> = { director: 'director', writer: 'writer', cast: 'actor' };
+export const ROLE_WORD: Record<Role, string> = { director: 'director', creator: 'creator', writer: 'writer', cast: 'actor' };
 
 export interface LibraryCredit {
   movie: Movie;
@@ -25,10 +25,11 @@ function byNewest(a: LibraryCredit, b: LibraryCredit): number {
 
 /** A person's movies in the library, by role, newest first. A movie can be in several roles. */
 export function creditsByRole(personId: string, movies: Movie[]): Record<Role, LibraryCredit[]> {
-  const out: Record<Role, LibraryCredit[]> = { director: [], writer: [], cast: [] };
+  const out: Record<Role, LibraryCredit[]> = { director: [], creator: [], writer: [], cast: [] };
   for (const m of movies) {
     if (m.deleted) continue;
     if (m.directorIds?.includes(personId)) out.director.push({ movie: m });
+    if (m.creatorIds?.includes(personId)) out.creator.push({ movie: m });
     if (m.writerIds?.includes(personId)) out.writer.push({ movie: m });
     const parts = (m.cast ?? []).filter((c) => c.personId === personId);
     if (parts.length) {
@@ -87,6 +88,7 @@ export function peopleIndex(movies: Movie[], watched: Set<string>, people: Map<s
   for (const m of movies) {
     if (m.deleted) continue;
     for (const id of m.directorIds ?? []) note(id, 'director', m);
+    for (const id of m.creatorIds ?? []) note(id, 'creator', m);
     for (const id of m.writerIds ?? []) note(id, 'writer', m);
     for (const c of m.cast ?? []) note(c?.personId, 'cast', m);
   }

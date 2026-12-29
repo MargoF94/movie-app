@@ -23,12 +23,14 @@
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
+  import { sizeText, yearsText } from '../lib/shows';
   import { formatDate, formatMinutes, nowIso, plural, today } from '../lib/util';
   import type { StatusDetails } from '../lib/viewings';
   import { fetchMovie, LookupError, lookupLink, parseLink, searchMovies, type MovieDetails } from '../lib/wikidata';
 
-  // Adding a movie: search Wikidata by title, or paste a link; choose a result to see its details,
-  // then add it as Watched, Currently watching or Want to watch. Anything not there can be typed in.
+  // Adding a movie or TV show: search Wikidata by title, or paste a link; choose a result to see its
+  // details, then add it as Watched, Currently watching or Want to watch. Anything not there can be
+  // typed in.
   let query = $state(last.query);
   let results = $state.raw<Candidate[]>(last.results);
   let message = $state(last.message);
@@ -114,7 +116,7 @@
     const q = query.trim();
     if (!q || busy) return;
     if (!navigator.onLine) {
-      message = 'You’re offline. Searching needs the internet; you can type the movie in instead.';
+      message = 'You’re offline. Searching needs the internet; you can type it in instead.';
       return;
     }
     busy = true;
@@ -133,15 +135,15 @@
       if (!ref && pageTitle !== undefined) {
         // The bookmark was used on a page that isn't a movie link Movie Log knows.
         if (isTmdbPage(q)) {
-          message = 'That TMDB page isn’t a movie. Open a movie’s page on TMDB, then use the bookmark again.';
+          message = 'That TMDB page isn’t a movie or a TV show. Open one’s page on TMDB, then use the bookmark again.';
         } else if (pageTitle) {
           query = pageTitle;
           results = await searchMovies(pageTitle);
           message = results.length
             ? `These match the page’s title (“${pageTitle}”).`
-            : `Nothing matches the page’s title (“${pageTitle}”). Try other words, or type the movie in.`;
+            : `Nothing matches the page’s title (“${pageTitle}”). Try other words, or type it in.`;
         } else {
-          message = 'That page isn’t a movie link Movie Log knows. Search by title, or type the movie in.';
+          message = 'That page isn’t a link to a movie or TV show that Movie Log knows. Search by title, or type it in.';
         }
       } else if (ref) {
         const found = await lookupLink(ref, pageTitle || undefined);
@@ -156,7 +158,7 @@
         }
       } else {
         results = await searchMovies(q);
-        if (!results.length) message = 'Nothing found. Try fewer words or the original title, or type the movie in.';
+        if (!results.length) message = 'Nothing found. Try fewer words or the original title, or type it in.';
       }
     } catch (err) {
       message = err instanceof LookupError ? err.message : 'Something went wrong while searching. Try again.';
@@ -176,7 +178,7 @@
     try {
       details = await fetchMovie(c.wikidataId, library.settings.region);
     } catch (err) {
-      detailsError = err instanceof LookupError ? err.message : 'Couldn’t get this movie’s details. Try again.';
+      detailsError = err instanceof LookupError ? err.message : 'Couldn’t get the details. Try again.';
     } finally {
       loadingDetails = false;
     }
@@ -190,13 +192,15 @@
   }
 
   const inLibrary = (c: Candidate) =>
-    findDuplicate(library.movies, { wikidataId: c.wikidataId, title: c.title, year: c.year });
+    findDuplicate(library.movies, { wikidataId: c.wikidataId, kind: c.kind, title: c.title, year: c.year });
 
   const existing = $derived(
     details
       ? findDuplicate(library.movies, {
           wikidataId: details.wikidataId,
+          kind: details.kind,
           tmdbId: details.tmdbId,
+          tmdbTvId: details.tmdbTvId,
           imdbId: details.imdbId,
           title: details.title,
           originalTitle: details.originalTitle,
@@ -223,7 +227,7 @@
         run: () => router.go(`/movie/${id}`),
       });
     } catch (err) {
-      toasts.show(err instanceof Error ? err.message : 'Couldn’t add the movie. Try again.', 'error');
+      toasts.show(err instanceof Error ? err.message : 'Couldn’t add it. Try again.', 'error');
     } finally {
       saving = false;
     }
@@ -233,12 +237,12 @@
 </script>
 
 
-<h1>Add a movie</h1>
+<h1>Add a movie or TV show</h1>
 
 <div class="stack page">
   {#if !online}
     <p class="card small offline" role="status">
-      <Icon name="alert" size={18} /> You’re offline. Searching needs the internet, but you can type a movie in.
+      <Icon name="alert" size={18} /> You’re offline. Searching needs the internet, but you can type a movie or show in.
     </p>
   {/if}
 
@@ -277,7 +281,7 @@
     <p class="card small note">
       <Icon name="cloudOff" size={18} />
       <span>
-        Sync isn’t connected in this browser, so a movie added here stays here. To get it in Movie Log on your
+        Sync isn’t connected in this browser, so what you add here stays here. To get it in Movie Log on your
         Home Screen, connect sync in this browser too: <a href="#/settings">Settings → Sync</a>.
       </span>
     </p>
@@ -297,17 +301,25 @@
         </button>
       {/if}
       <div class="top">
-        <Poster movie={{ title: details?.title ?? chosen.title, year: details?.year ?? chosen.year, posterUrl: details?.posterUrl }} width="clamp(96px, 30vw, 160px)" eager />
+        <Poster movie={{ title: details?.title ?? chosen.title, year: details?.year ?? chosen.year, posterUrl: details?.posterUrl, kind: details ? details.kind : chosen.kind }} width="clamp(96px, 30vw, 160px)" eager />
         <div class="info">
           <h2 id="preview-h" tabindex="-1" bind:this={previewHeading}>{details?.title ?? chosen.title}</h2>
           {#if details?.originalTitle}<p class="flat orig">{details.originalTitle}</p>{/if}
           {#if details}
             <p class="flat small muted">
-              {[details.year, details.runtimeMinutes ? formatMinutes(details.runtimeMinutes) : '', details.countries.map(countryName).join(', ')]
+              {(details.kind === 'show'
+                ? ['TV show', yearsText(details), sizeText(details), details.runtimeMinutes ? `${formatMinutes(details.runtimeMinutes)} an episode` : '']
+                : [details.year, details.runtimeMinutes ? formatMinutes(details.runtimeMinutes) : '']
+              )
+                .concat(details.countries.map(countryName).join(', '))
                 .filter(Boolean)
                 .join(' · ')}
             </p>
-            {#if details.directors.length}<p class="flat small">Directed by {names(details.directors)}</p>{/if}
+            {#if details.kind === 'show' && details.creators.length}
+              <p class="flat small">Created by {names(details.creators)}</p>
+            {:else if details.kind !== 'show' && details.directors.length}
+              <p class="flat small">Directed by {names(details.directors)}</p>
+            {/if}
             {#if details.genres.length}
               <p class="flat chips">{#each details.genres as g (g.id)}<span class="chip">{g.name}</span>{/each}</p>
             {/if}
@@ -344,7 +356,7 @@
             <a class="btn primary" href="#/movie/{existing.id}">Open</a>
           </div>
         {:else}
-          <AddAs movieTitle={details.title} runtime={details.runtimeMinutes} date={on} disabled={saving} onadd={add} />
+          <AddAs movieTitle={details.title} runtime={details.runtimeMinutes} show={details.kind === 'show' ? details : undefined} date={on} disabled={saving} onadd={add} />
         {/if}
       {/if}
     </section>
@@ -360,10 +372,11 @@
               {#if r.thumbnail}
                 <img src={r.thumbnail} alt="" loading="lazy" />
               {:else}
-                <span class="noimg"><Icon name="film" size={18} /></span>
+                <span class="noimg"><Icon name={r.kind === 'show' ? 'tv' : 'film'} size={18} /></span>
               {/if}
               <span class="text">
                 <strong>{r.title}</strong>
+                {#if r.kind === 'show'}<span class="small kind"><Icon name="tv" size={14} /> TV show</span>{/if}
                 {#if r.otherTitle}<span class="small">{r.otherTitle}</span>{/if}
                 {#if r.description}<span class="small muted">{r.description}</span>{/if}
                 {#if have}<span class="small have"><Icon name="check" size={14} /> In your library</span>{/if}
@@ -477,6 +490,13 @@
     gap: 0.3em;
     color: var(--ok);
     font-weight: 600;
+  }
+
+  .kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    color: var(--text-2);
   }
 
   .preview {

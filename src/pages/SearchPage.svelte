@@ -7,6 +7,7 @@
   import { peopleIndex, ROLE_WORD, type Role } from '../lib/people';
   import { router } from '../lib/router.svelte';
   import { buildIndex, GROUPS, search, snippet, type Hit, type HitKind } from '../lib/search';
+  import { isShow, yearsText } from '../lib/shows';
   import { seriesIndex } from '../lib/series';
   import { library } from '../lib/store.svelte';
   import type { Movie } from '../lib/types';
@@ -94,14 +95,17 @@
 
   const roleWords = (roles: Role[]) => roles.map((r) => ROLE_WORD[r]).join(', ').replace(/^./, (x) => x.toUpperCase());
   function movieLine(m: Movie): string {
-    const directors = (m.directorIds ?? [])
+    // Who made it: a movie's directors, a show's creators.
+    const makers = ((isShow(m) ? m.creatorIds : m.directorIds) ?? [])
       .map((id) => library.peopleById.get(id)?.name)
       .filter(Boolean)
       .slice(0, 2)
       .join(', ');
     const status = library.status(m.id);
-    return [m.year, directors, status === 'none' ? '' : STATUS_LABEL[status]].filter(Boolean).join(' · ');
+    return [isShow(m) ? 'TV show' : '', yearsText(m), makers, status === 'none' ? '' : STATUS_LABEL[status]].filter(Boolean).join(' · ');
   }
+  /** Movies are "Movies and shows" once the library has a TV show. */
+  const groupLabel = (g: { kind: HitKind; label: string }) => (g.kind === 'movie' && library.hasShows ? 'Movies and shows' : g.label);
 </script>
 
 <h1 class="visually-hidden">Search</h1>
@@ -202,10 +206,10 @@
           type="button"
           class:on={filter === g.kind}
           aria-pressed={filter === g.kind}
-          aria-label="{g.label}, {results[g.kind].length}"
+          aria-label="{groupLabel(g)}, {results[g.kind].length}"
           onclick={() => setFilter(filter === g.kind ? undefined : g.kind)}
         >
-          {g.label} <span class="count">{results[g.kind].length}</span>
+          {groupLabel(g)} <span class="count">{results[g.kind].length}</span>
         </button>
       {/each}
     </div>
@@ -214,7 +218,7 @@
   {#each groups as g (g.kind)}
     {@const hits = hitsOf(g.kind)}
     <section class="group" aria-labelledby="found-{g.kind}">
-      <h2 id="found-{g.kind}">{g.label}</h2>
+      <h2 id="found-{g.kind}">{groupLabel(g)}</h2>
       <ul class="hits">
         {#each hits.slice(0, limitOf(g.kind)) as h (h.key)}
           <li>{@render hit(h)}</li>

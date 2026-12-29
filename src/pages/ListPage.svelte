@@ -7,6 +7,7 @@
   import { arrange, cleanName, editLists, moved, setNote } from '../lib/lists';
   import { renderMarkdown } from '../lib/markdown';
   import { router } from '../lib/router.svelte';
+  import { isShow, yearsText } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
@@ -46,7 +47,7 @@
       .map((pid) => library.peopleById.get(pid)?.name)
       .filter(Boolean)
       .join(', ');
-  const meta = (m: Movie) => [m.year, directors(m)].filter(Boolean).join(' · ');
+  const meta = (m: Movie) => [isShow(m) ? 'TV show' : '', yearsText(m), directors(m)].filter(Boolean).join(' · ');
 
   /** The list as it is now (sync may have changed it since the page was drawn). */
   const current = (): MovieList | undefined => library.list(id);

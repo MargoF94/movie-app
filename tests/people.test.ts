@@ -17,7 +17,18 @@ describe('a person’s movies in the library', () => {
     expect(c.director.map((x) => x.movie.id)).toEqual(['new', 'old']);
     expect(c.writer.map((x) => x.movie.id)).toEqual(['new']);
     expect(c.cast).toEqual([{ movie: movies[2], character: 'Vega, Vega (young)' }]);
-    expect(creditsByRole('nobody', movies)).toEqual({ director: [], writer: [], cast: [] });
+    expect(c.creator).toEqual([]);
+    expect(creditsByRole('nobody', movies)).toEqual({ director: [], creator: [], writer: [], cast: [] });
+  });
+
+  it('list the TV shows they created', () => {
+    const list = [...movies, movie('show', { title: 'Lantern Street', kind: 'show', year: 2019, creatorIds: ['p'], cast: [{ personId: 'x' }] })];
+    const c = creditsByRole('p', list);
+    expect(c.creator.map((x) => x.movie.id)).toEqual(['show']);
+    expect(creditsByRole('x', list).cast.map((x) => x.movie.id)).toEqual(['show', 'acted']);
+    // In the list of everyone, as a creator.
+    const people = new Map<string, Person>([['p', { id: 'p', name: 'Mira', altNames: [], createdAt: T0, updatedAt: T0 }]]);
+    expect(peopleIndex(list, new Set(), people).find((r) => r.person.id === 'p')?.roles).toEqual(['director', 'creator', 'writer', 'cast']);
   });
 
   it('are counted once each, with how many I watched and my average rating', () => {

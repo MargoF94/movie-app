@@ -6,7 +6,7 @@ import { emptyCollections } from '../src/lib/merge';
 import { placeholderColour, titleScale } from '../src/lib/placeholder';
 import type { Person } from '../src/lib/types';
 import { parseMovie } from '../src/lib/wikidata';
-import { namedMap, ORBIT } from './fixtures/wikidata';
+import { LANTERN_STREET, namedMap, ORBIT } from './fixtures/wikidata';
 import { movie, named, T0 } from './helpers';
 
 const NOW = '2026-12-22T10:00:00.000Z';
@@ -97,6 +97,44 @@ describe('recordsFromDetails', () => {
   });
 });
 
+describe('a TV show from Wikidata', () => {
+  const show = () => parseMovie(LANTERN_STREET, namedMap());
+
+  it('is a movie record of the kind show, with its years, seasons, episodes and creators', () => {
+    const r = recordsFromDetails(show(), emptyCollections(), { now: NOW, id: 's1' });
+    expect(r.movie).toMatchObject({
+      id: 's1',
+      kind: 'show',
+      title: 'Lantern Street',
+      year: 2019,
+      endYear: 2023,
+      seasonCount: 3,
+      episodeCount: 30,
+      runtimeMinutes: 50,
+      creatorIds: ['wd-Q900103'],
+      tmdbTvId: 900003,
+      wikidataId: 'Q900003',
+    });
+    expect(r.people.find((p) => p.id === 'wd-Q900103')).toMatchObject({ name: 'Haru Sato', altNames: ['佐藤春'] });
+    expect(r.movie).not.toHaveProperty('tmdbId');
+  });
+
+  it('keeps a pasted TMDB TV id, never as a movie’s, and no Letterboxd link', () => {
+    const { tmdbTvId: _, ...d } = show();
+    const r = recordsFromDetails(d as never, emptyCollections(), {
+      now: NOW,
+      keep: { tmdbTvId: 777, tmdbId: 888, letterboxdUrl: 'https://letterboxd.com/film/lantern/' },
+    });
+    expect(r.movie.tmdbTvId).toBe(777);
+    expect(r.movie).not.toHaveProperty('tmdbId');
+    expect(r.movie).not.toHaveProperty('letterboxdUrl');
+    // A movie never takes a TV id.
+    const m = recordsFromDetails(details(), emptyCollections(), { now: NOW, keep: { tmdbTvId: 777 } });
+    expect(m.movie).not.toHaveProperty('tmdbTvId');
+    expect(m.movie).not.toHaveProperty('kind');
+  });
+});
+
 describe('findDuplicate', () => {
   const movies = [
     movie('a', { title: 'Orbit Station', originalTitle: 'Орбитальная станция', year: 2019, wikidataId: 'Q900001' }),
@@ -115,6 +153,16 @@ describe('findDuplicate', () => {
     expect(findDuplicate(movies, { title: 'orbit station', year: 2019 })?.id).toBe('a');
     expect(findDuplicate(movies, { title: 'Station', originalTitle: 'ОРБИТАЛЬНАЯ СТАНЦИЯ', year: 2019 })?.id).toBe('a');
     expect(findDuplicate(movies, { title: 'Orbit Station', year: 2020 })).toBeUndefined();
+  });
+
+  it('tells a show from a movie of the same name and year, and matches shows by TMDB TV id', () => {
+    const list = [...movies, movie('s', { kind: 'show', title: 'Paper Fox', year: 2004, tmdbTvId: 900002 })];
+    expect(findDuplicate(list, { kind: 'show', title: 'Paper Fox', year: 2004 })?.id).toBe('s');
+    expect(findDuplicate(list, { title: 'Paper Fox', year: 2004 })?.id).toBe('b');
+    expect(findDuplicate(movies, { kind: 'show', title: 'Paper Fox', year: 2004 })).toBeUndefined();
+    // TMDB numbers movies and shows apart: a TV id only matches a TV id.
+    expect(findDuplicate(list, { kind: 'show', tmdbTvId: 900002, title: 'Other' })?.id).toBe('s');
+    expect(findDuplicate(movies, { kind: 'show', tmdbTvId: 900002, title: 'Other' })).toBeUndefined();
   });
 
   it('never matches deleted movies, the movie itself, or a different Wikidata movie', () => {
@@ -155,6 +203,30 @@ describe('recordsFromForm', () => {
     expect(r.genres.map((g) => g.name)).toEqual(['Drama', 'Tokusatsu']);
     expect(r.genres[0].id).toBe('g-drama');
     expect(r.movie.genreIds).toEqual(r.genres.map((g) => g.id));
+  });
+
+  it('makes a typed-in TV show with its years, seasons, episodes and creators', () => {
+    const existing = { ...emptyCollections(), people: [person('p1', 'Haru Sato')] };
+    const r = recordsFromForm(
+      form({ kind: 'show', title: 'Lantern Street', year: '2019', endYear: '', seasonCount: '3', episodeCount: '30', runtimeMinutes: '50', creators: 'Haru Sato, Mira Kalnins' }),
+      existing,
+      { now: NOW, id: 's1' },
+    );
+    expect(r.movie).toMatchObject({ id: 's1', kind: 'show', year: 2019, seasonCount: 3, episodeCount: 30, runtimeMinutes: 50 });
+    expect(r.movie).not.toHaveProperty('endYear');
+    expect(r.movie.creatorIds?.[0]).toBe('p1');
+    expect(r.people.map((p) => p.name)).toEqual(['Mira Kalnins']);
+    // And back in the form, to edit.
+    const people = new Map([...existing.people, ...r.people].map((p) => [p.id, p]));
+    expect(formFor(r.movie, people)).toMatchObject({ kind: 'show', year: '2019', endYear: '', seasonCount: '3', creators: 'Haru Sato, Mira Kalnins' });
+  });
+
+  it('drops a show’s own details when it’s changed into a movie', () => {
+    const base = movie('s1', { kind: 'show', title: 'Lantern Street', year: 2019, endYear: 2023, seasonCount: 3, episodeCount: 30, creatorIds: ['p1'] });
+    const start = formFor(base, new Map([['p1', person('p1', 'Haru Sato')]]));
+    const r = recordsFromForm({ ...start, kind: 'movie' }, emptyCollections(), { now: NOW, base });
+    for (const gone of ['kind', 'endYear', 'seasonCount', 'episodeCount', 'creatorIds']) expect(r.movie).not.toHaveProperty(gone);
+    expect(r.movie.year).toBe(2019);
   });
 
   it('changes only the fields in the form, keeping the rest of the movie', () => {
@@ -209,6 +281,12 @@ describe('codes from Wikidata’s names', () => {
     expect(genresFromLabel('mockumentary').map((g) => g.name)).toEqual(['Comedy']);
     expect(genresFromLabel('neo-noir').map((g) => g.name)).toEqual(['Crime']);
     expect(genresFromLabel('black-and-white film')).toEqual([]);
+    // TV's own names.
+    expect(genresFromLabel('sitcom').map((g) => g.name)).toEqual(['Comedy']);
+    expect(genresFromLabel('telenovela').map((g) => g.name)).toEqual(['Drama']);
+    expect(genresFromLabel('soap opera').map((g) => g.name)).toEqual(['Drama']);
+    expect(genresFromLabel('drama television series').map((g) => g.name)).toEqual(['Drama']);
+    expect(genresFromLabel('reality television')).toEqual([]);
   });
 });
 

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  FILM_FILTER,
   fetchFilmography,
   fetchMovie,
   fetchPersonInfo,
@@ -16,8 +15,21 @@ import {
   referencedIds,
   scriptLanguage,
   searchMovies,
+  showDescription,
+  WORK_FILTER,
 } from '../src/lib/wikidata';
-import { MIRA, MIRA_SUMMARY, namedMap, ORBIT, ORBIT_SUMMARY, PAPER_FOX, wikiAnswer, type FakeWiki } from './fixtures/wikidata';
+import {
+  LANTERN_STREET,
+  MIRA,
+  MIRA_SUMMARY,
+  MOONLIGHT_FERRY,
+  namedMap,
+  ORBIT,
+  ORBIT_SUMMARY,
+  PAPER_FOX,
+  wikiAnswer,
+  type FakeWiki,
+} from './fixtures/wikidata';
 
 // ---- a pretend Wikidata and Wikipedia, answering like the real ones ----
 
@@ -64,14 +76,15 @@ describe('parseLink', () => {
     expect(parseLink('TT9000001')).toEqual({ kind: 'imdb', id: 'tt9000001' });
   });
 
-  it('reads TMDB movie links, and knows TV show links', () => {
+  it('reads TMDB movie and TV show links', () => {
     expect(parseLink('https://www.themoviedb.org/movie/900001-orbit-station?language=en')).toEqual({
       kind: 'tmdb',
       id: 900001,
       words: 'orbit station',
     });
     expect(parseLink('https://www.themoviedb.org/movie/900001')).toEqual({ kind: 'tmdb', id: 900001, words: undefined });
-    expect(parseLink('https://www.themoviedb.org/tv/900002-lantern-street')).toEqual({ kind: 'tmdb-tv' });
+    expect(parseLink('https://www.themoviedb.org/tv/900003-lantern-street')).toEqual({ kind: 'tmdb-tv', id: 900003, words: 'lantern street' });
+    expect(parseLink('https://www.themoviedb.org/ja-JP/tv/900003')).toEqual({ kind: 'tmdb-tv', id: 900003, words: undefined });
   });
 
   it('reads Letterboxd film links, also from someone’s diary', () => {
@@ -182,6 +195,92 @@ describe('parseMovie', () => {
   });
 });
 
+describe('TV shows', () => {
+  const show = parseMovie(LANTERN_STREET, namedMap());
+
+  it('knows a TV show by what Wikidata says it is', () => {
+    expect(show.kind).toBe('show');
+    expect(parseMovie(ORBIT, namedMap()).kind).toBeUndefined();
+    expect(parseMovie(PAPER_FOX, namedMap()).kind).toBeUndefined();
+    expect(parseMovie(MOONLIGHT_FERRY, namedMap()).kind).toBe('show');
+  });
+
+  it('knows one from its seasons, episodes or TMDB TV id when its kind isn’t one it knows', () => {
+    const { P31: _, ...claims } = LANTERN_STREET.claims!;
+    expect(parseMovie({ ...LANTERN_STREET, claims }, namedMap()).kind).toBe('show');
+    // A TV film with a number of episodes (a two-part film) is still a film.
+    const tvFilm = { ...LANTERN_STREET, claims: { ...claims, P31: [{ ...LANTERN_STREET.claims!.P31[0], mainsnak: { snaktype: 'value' as const, datavalue: { type: 'wikibase-entityid', value: { id: 'Q506240' } } } }] } };
+    expect(parseMovie(tvFilm, namedMap()).kind).toBeUndefined();
+  });
+
+  it('reads its years, seasons, episodes, episode length and creators', () => {
+    expect(show).toMatchObject({
+      title: 'Lantern Street',
+      originalTitle: 'ランタン通り',
+      year: 2019,
+      endYear: 2023,
+      releaseDate: '2019-04-07',
+      seasonCount: 3,
+      episodeCount: 30,
+      runtimeMinutes: 50,
+      countries: ['JP'],
+      tmdbTvId: 900003,
+      imdbId: 'tt9000003',
+    });
+    expect(show.creators.map((p) => [p.name, p.altNames])).toEqual([['Haru Sato', ['佐藤春']]]);
+    expect(show.genres.map((g) => g.name)).toEqual(['Drama']);
+    // Its TMDB number is a TV one, and Letterboxd has no shows.
+    expect(show.tmdbId).toBeUndefined();
+    expect(show.letterboxdUrl).toBeUndefined();
+    // A movie has no creators or seasons.
+    const movie = parseMovie(ORBIT, namedMap());
+    expect([movie.creators, movie.seasonCount, movie.endYear, movie.tmdbTvId]).toEqual([[], undefined, undefined, undefined]);
+  });
+
+  it('asks for its creators’ names', () => {
+    expect(referencedIds(LANTERN_STREET)).toContain('Q900103');
+  });
+
+  it('leaves the last year out while it’s running, and ends a miniseries the year it aired', () => {
+    const { P582: _, ...running } = LANTERN_STREET.claims!;
+    expect(parseMovie({ ...LANTERN_STREET, claims: running }, namedMap()).endYear).toBeUndefined();
+    const ferry = parseMovie(MOONLIGHT_FERRY, namedMap());
+    expect([ferry.year, ferry.endYear, ferry.episodeCount]).toEqual([2021, 2021, 4]);
+  });
+
+  it('starts at its start time when that comes before its first airing', () => {
+    const early = { ...LANTERN_STREET, claims: { ...LANTERN_STREET.claims!, P580: [{ ...LANTERN_STREET.claims!.P580[0], mainsnak: { snaktype: 'value' as const, datavalue: { type: 'time', value: { time: '+2018-12-30T00:00:00Z', precision: 11 } } } }] } };
+    expect(parseMovie(early, namedMap())).toMatchObject({ year: 2018, releaseDate: '2018-12-30', endYear: 2023 });
+  });
+
+  it('tells shows from films by their descriptions in search results', () => {
+    for (const d of ['2019 Japanese television series', 'Japanese anime television series', 'American sitcom', '2021 British miniseries', 'российский телесериал', '日本のテレビドラマ']) {
+      expect(showDescription(d), d).toBe(true);
+    }
+    for (const d of ['2019 film by Mira Kalnins', '1999 television film', 'film series', '2004 animated film by Haru Sato', undefined]) {
+      expect(showDescription(d), String(d)).toBe(false);
+    }
+  });
+
+  it('finds a TV show from its TMDB link, and keeps the TV id', async () => {
+    const calls = fake({ search: (q) => (q.startsWith('haswbstatement:P4983=900003 ') ? ['Q900003'] : []) });
+    const r = await lookupLink({ kind: 'tmdb-tv', id: 900003, words: 'lantern street' });
+    expect(calls[0].searchParams.get('srsearch')).toBe(`haswbstatement:P4983=900003 ${WORK_FILTER}`);
+    expect(r.results.map((c) => [c.wikidataId, c.kind])).toEqual([['Q900003', 'show']]);
+    expect(r.keep).toEqual({ tmdbTvId: 900003 });
+    // Not on Wikidata: a title search from the link's words, keeping the TV id.
+    fake({ search: (q) => (q.startsWith('lantern street ') ? ['Q900003'] : []) });
+    const words = await lookupLink({ kind: 'tmdb-tv', id: 999999, words: 'lantern street' });
+    expect(words.searchedFor).toBe('lantern street');
+    expect(words.keep).toEqual({ tmdbTvId: 999999 });
+  });
+
+  it('searches TV shows with the films: TMDB TV ids and TV series classes', () => {
+    expect(WORK_FILTER.startsWith('haswbstatement:P4947|P4983|')).toBe(true);
+    for (const c of ['Q11424', 'Q5398426', 'Q63952888', 'Q1259759']) expect(WORK_FILTER).toContain(`P31=${c}`);
+  });
+});
+
 describe('posterFromSummary', () => {
   it('uses small pictures as they are, without tracking parts', () => {
     expect(posterFromSummary(ORBIT_SUMMARY)).toBe('https://upload.wikimedia.org/wikipedia/en/a/ab/Orbit_Station_poster.jpg');
@@ -205,13 +304,13 @@ describe('posterFromSummary', () => {
 // ---- asking Wikidata ----
 
 describe('searchMovies', () => {
-  it('searches films only and describes the results, with small posters', async () => {
+  it('searches movies and TV shows only and describes the results, with small posters', async () => {
     const calls = fake({
       search: () => ['Q900011', 'Q900012'],
       thumbs: { 'Orbit (1997 film)': 'https://upload.wikimedia.org/wikipedia/en/thumb/x/xx/Orbit.jpg/120px-Orbit.jpg' },
     });
     const results = await searchMovies('Orbit');
-    expect(calls[0].searchParams.get('srsearch')).toBe(`Orbit ${FILM_FILTER}`);
+    expect(calls[0].searchParams.get('srsearch')).toBe(`Orbit ${WORK_FILTER}`);
     expect(calls[0].searchParams.get('origin')).toBe('*');
     expect(results.map((r) => [r.wikidataId, r.title, r.year])).toEqual([
       ['Q900011', 'Orbit', 1997],
@@ -232,12 +331,17 @@ describe('searchMovies', () => {
   it('searches again without the year when nothing matches with it', async () => {
     const calls = fake({ search: (q) => (q.startsWith('Orbit 1997') ? [] : ['Q900011']) });
     expect((await searchMovies('Orbit 1997')).map((r) => r.wikidataId)).toEqual(['Q900011']);
-    expect(calls[1].searchParams.get('srsearch')).toBe(`Orbit ${FILM_FILTER}`);
+    expect(calls[1].searchParams.get('srsearch')).toBe(`Orbit ${WORK_FILTER}`);
   });
 
-  it('falls back to matching the start of titles, keeping only films', async () => {
-    const calls = fake({ search: () => [], label: (q, lang) => (q === 'Orb' && lang === 'en' ? ['Q900013', 'Q900011'] : []) });
-    expect((await searchMovies('Orb')).map((r) => r.wikidataId)).toEqual(['Q900011']);
+  it('falls back to matching the start of titles, keeping only films and shows (not songs or people)', async () => {
+    const calls = fake({
+      search: () => [],
+      label: (q, lang) => (q === 'Orb' && lang === 'en' ? ['Q900013', 'Q900011', 'Q900101', 'Q900003'] : []),
+      // A director, as Wikidata describes one: "film" in the line doesn't make her a film.
+      entities: [{ id: 'Q900101', labels: { en: { language: 'en', value: 'Orb Mira' } }, descriptions: { en: { language: 'en', value: 'Latvian film director (born 1975)' } } }],
+    });
+    expect((await searchMovies('Orb')).map((r) => r.wikidataId)).toEqual(['Q900011', 'Q900003']);
     expect(calls.some((u) => u.searchParams.get('action') === 'wbsearchentities')).toBe(true);
   });
 
@@ -293,7 +397,6 @@ describe('lookupLink', () => {
 
   it('explains links it can’t use', async () => {
     fake();
-    expect((await lookupLink({ kind: 'tmdb-tv' })).message).toContain('TV show');
     expect((await lookupLink({ kind: 'letterboxd-short' })).message).toContain('boxd.it');
     expect((await lookupLink({ kind: 'imdb', id: 'tt9999999' })).message).toContain('doesn’t know this IMDb link');
   });
@@ -333,22 +436,25 @@ describe('a person’s movies and bio', () => {
   const search = (q: string) =>
     q.startsWith('haswbstatement:P57=Q900101 ') ? ['Q900001', 'Q900012'] :
     q.startsWith('haswbstatement:P58=Q900101 ') ? ['Q900001'] :
+    q.startsWith('haswbstatement:P170=Q900101 ') ? ['Q900003'] :
     q.startsWith('haswbstatement:P161=Q900101|P725=Q900101 ') ? ['Q900011'] : [];
 
-  it('searches films by role, and lists each once with its roles, newest first', async () => {
+  it('searches films and shows by role, and lists each once with its roles, newest first', async () => {
     const calls = fake({ search, thumbs: { 'Orbit (1997 film)': 'https://upload.wikimedia.org/x/120px-Orbit.jpg' } });
     const { credits, more } = await fetchFilmography('Q900101');
-    expect(credits.map((c) => [c.wikidataId, c.year, c.roles])).toEqual([
-      ['Q900001', 2019, ['director', 'writer']],
-      ['Q900012', 2012, ['director']],
-      ['Q900011', 1997, ['cast']],
+    expect(credits.map((c) => [c.wikidataId, c.year, c.roles, c.kind])).toEqual([
+      // The same year: by title.
+      ['Q900003', 2019, ['creator'], 'show'],
+      ['Q900001', 2019, ['director', 'writer'], undefined],
+      ['Q900012', 2012, ['director'], undefined],
+      ['Q900011', 1997, ['cast'], undefined],
     ]);
-    expect(credits[2].thumbnail).toBe('https://upload.wikimedia.org/x/120px-Orbit.jpg');
+    expect(credits[3].thumbnail).toBe('https://upload.wikimedia.org/x/120px-Orbit.jpg');
     expect(more).toBe(false);
     const searches = calls.filter((u) => u.searchParams.get('list') === 'search').map((u) => u.searchParams.get('srsearch'));
-    expect(searches).toHaveLength(3);
-    // Films only, in each role.
-    for (const q of searches) expect(q).toContain(FILM_FILTER);
+    expect(searches).toHaveLength(4);
+    // Films and shows only, in each role.
+    for (const q of searches) expect(q).toContain(WORK_FILTER);
     // Only Wikimedia, anonymously readable from a web page.
     for (const u of calls) expect(u.searchParams.get('origin') ?? '*').toBe('*');
   });
@@ -404,7 +510,7 @@ describe('a series’ movies', () => {
     expect(parts[0].thumbnail).toBe('https://upload.wikimedia.org/x/120px-Orbit.jpg');
     expect(more).toBe(false);
     const searches = calls.filter((u) => u.searchParams.get('list') === 'search').map((u) => u.searchParams.get('srsearch'));
-    expect(searches).toEqual([`haswbstatement:P179=Q900500 ${FILM_FILTER}`]);
+    expect(searches).toEqual([`haswbstatement:P179=Q900500 ${WORK_FILTER}`]);
   });
 
   it('says when there are more, and asks nothing for an id that isn’t Wikidata’s', async () => {

@@ -4,10 +4,11 @@
   import Icon from '../components/Icon.svelte';
   import Poster from '../components/Poster.svelte';
   import { didntFinish, homeLayout, stoppedLine, watchedLately, watchlistPicks, type HomeSectionId } from '../lib/home';
+  import { countText, progressText } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import type { Movie, Status, Viewing } from '../lib/types';
-  import { formatDate, plural, today } from '../lib/util';
+  import { formatDate, today } from '../lib/util';
   import { activeViewing } from '../lib/viewings';
 
   // Home: getting set up (until sync is on), then its sections in the order chosen in Customize, some
@@ -40,11 +41,11 @@
   // Six from the watchlist: a new set each day.
   const picks = $derived(watchlistPicks(library.movies, (m) => library.status(m.id) === 'want' && !pinnedIds.has(m.id), now));
 
-  /** “Since Dec 20, 2026, up to 40 of 108 min”. */
+  /** “Since Dec 20, 2026, up to 40 of 108 min”; for a show, “…, up to season 2, episode 5”. */
   function progress(m: Movie, v: Viewing): string {
     const since = v.date ? `Since ${formatDate(v.date)}` : 'Started';
-    if (v.stoppedAtMinutes === undefined) return since;
-    return `${since}, up to ${v.stoppedAtMinutes}${m.runtimeMinutes ? ` of ${m.runtimeMinutes}` : ''} min`;
+    const far = progressText(v, m, true);
+    return far ? `${since}, up to ${far}` : since;
   }
   /** Under a pinned poster: what it is to me now. */
   const PINNED_NOTE: Record<Status, string> = { want: 'On watchlist', watching: 'Watching', watched: 'Watched', stopped: 'Didn’t finish', none: '' };
@@ -144,7 +145,7 @@
           <section class="stack tight" aria-labelledby="lately-h">
             <div class="row">
               <h2 id="lately-h">Watched in the last 12 months</h2>
-              <span class="small muted more">{plural(lately.length, 'movie')}</span>
+              <span class="small muted more">{countText(lately.map((w) => w.movie))}</span>
             </div>
             <ul class="recent lately">
               {#each latelyShown as w (w.movie.id)}
@@ -228,7 +229,14 @@
         <section class="card" aria-labelledby="lib-h">
           <h2 id="lib-h">Your library</h2>
           <ul class="counts">
-            <li><a href="#/library"><strong>{library.movies.length}</strong> {library.movies.length === 1 ? 'movie' : 'movies'}</a></li>
+            {#if library.hasShows}
+              <li><a href="#/library?type=movie"><strong>{library.films.length}</strong> {library.films.length === 1 ? 'movie' : 'movies'}</a></li>
+              <li>
+                <a href="#/library?type=show"><strong>{library.movies.length - library.films.length}</strong> {library.movies.length - library.films.length === 1 ? 'TV show' : 'TV shows'}</a>
+              </li>
+            {:else}
+              <li><a href="#/library"><strong>{library.movies.length}</strong> {library.movies.length === 1 ? 'movie' : 'movies'}</a></li>
+            {/if}
             {#each COUNTS as c (c.status)}
               <li><a href={c.href}><strong>{count(c.status)}</strong> {c.label}</a></li>
             {/each}
@@ -239,11 +247,11 @@
   {:else}
     <div class="card empty">
       <p><Icon name="film" size={32} /></p>
-      <p>Your movies will show here.</p>
+      <p>Your movies and TV shows will show here.</p>
       <p><a class="btn primary" href="#/add"><Icon name="plus" size={18} /> Add a movie</a></p>
     </div>
   {/if}
-  <p class="small muted">{plural(library.movies.length, 'movie')} saved on this device.</p>
+  <p class="small muted">{countText(library.movies)} saved on this device.</p>
 </div>
 
 <HomeCustomize open={customizing} onclose={() => (customizing = false)} />

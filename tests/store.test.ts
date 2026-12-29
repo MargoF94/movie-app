@@ -354,3 +354,24 @@ describe('pinned', () => {
     expect(library.pinned.map((m) => m.id)).toEqual(['b', 'a']);
   });
 });
+
+describe('TV shows in the library', () => {
+  it('sit with the movies, and are left out of what counts movies only (Stats and the goal)', async () => {
+    await library.put('movies', [movie('m'), movie('s', { kind: 'show', title: 'Lantern Street' })]);
+    await library.put('viewings', [viewing('vm', 'm', { date: '2026-12-01' }), viewing('vs', 's', { date: '2026-12-02', outcome: 'watching' })]);
+    expect(library.movies.map((m) => m.id).sort()).toEqual(['m', 's']);
+    expect(library.hasShows).toBe(true);
+    expect(library.films.map((m) => m.id)).toEqual(['m']);
+    expect(library.filmViewings.map((v) => v.id)).toEqual(['vm']);
+    expect(library.status('s')).toBe('watching');
+    await library.remove('movies', [library.movie('s')!]);
+    expect(library.hasShows).toBe(false);
+  });
+
+  it('keep how far I am when I start watching one', async () => {
+    const show = movie('s', { kind: 'show', title: 'Lantern Street' });
+    await library.put('movies', [show]);
+    await library.setStatus(show, 'watching', { date: '2026-12-01', season: 2, episode: 5 });
+    expect(library.viewingsOf('s')[0]).toMatchObject({ outcome: 'watching', stoppedAtSeason: 2, stoppedAtEpisode: 5 });
+  });
+});

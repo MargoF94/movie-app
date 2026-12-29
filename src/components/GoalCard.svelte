@@ -16,7 +16,8 @@
   const uid = $props.id();
   const now = today();
   const goal = $derived(library.goal(year));
-  const totals = $derived(yearTotals(library.movies, library.viewings, year));
+  // Movies only, as Stats (TV shows come later).
+  const totals = $derived(yearTotals(library.films, library.filmViewings, year));
   const meters = $derived(goal ? goalMeters(goal, totals, now) : []);
 
   // ---- setting it ----
@@ -95,9 +96,10 @@
 
 <Modal open={editing} title="{year} goal" onclose={() => (editing = false)}>
   <form id="{uid}-form" class="stack" onsubmit={save}>
-    <label class="field">
-      <span class="label">Movies to watch</span>
+    <div class="field">
+      <label class="label" for="{uid}-movies">Movies to watch</label>
       <input
+        id="{uid}-movies"
         bind:value={movies}
         inputmode="numeric"
         autocomplete="off"
@@ -108,10 +110,11 @@
       <span class="small {moviesIn.problem ? '' : 'muted'}" id="{uid}-movies-hint" role={moviesIn.problem ? 'alert' : undefined}>
         {moviesIn.problem || 'Each movie counts once, so a rewatch doesn’t add to it.'}
       </span>
-    </label>
-    <label class="field">
-      <span class="label">Hours to watch <span class="muted">(optional)</span></span>
+    </div>
+    <div class="field">
+      <label class="label" for="{uid}-hours">Hours to watch <span class="muted">(optional)</span></label>
       <input
+        id="{uid}-hours"
         bind:value={hours}
         inputmode="numeric"
         autocomplete="off"
@@ -122,7 +125,7 @@
       <span class="small {hoursIn.problem ? '' : 'muted'}" id="{uid}-hours-hint" role={hoursIn.problem ? 'alert' : undefined}>
         {hoursIn.problem || 'Every viewing counts, rewatches too, and the part of a movie you stopped.'}
       </span>
-    </label>
+    </div>
     {#if goal && empty && !moviesIn.problem && !hoursIn.problem}
       <p class="small" role="status">With no numbers, Save removes the goal.</p>
     {/if}

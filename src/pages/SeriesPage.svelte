@@ -16,6 +16,7 @@
   import { renderMarkdown } from '../lib/markdown';
   import { ratingsOf } from '../lib/people';
   import { seriesMovies } from '../lib/series';
+  import { isShow, yearsText } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
@@ -48,7 +49,8 @@
       .map((p) => library.peopleById.get(p)?.name)
       .filter(Boolean)
       .join(', ');
-  const meta = (m: Movie) => [m.collectionNumber !== undefined ? `Part ${m.collectionNumber}` : '', m.year, directors(m)].filter(Boolean).join(' · ');
+  const meta = (m: Movie) =>
+    [m.collectionNumber !== undefined ? `Part ${m.collectionNumber}` : '', isShow(m) ? 'TV show' : '', yearsText(m), directors(m)].filter(Boolean).join(' · ');
 
   // ---- the rest of the series, from Wikidata ----
   let parts = $state.raw<SeriesParts | null>(null);
@@ -248,7 +250,7 @@
               {#each missing as c (c.wikidataId)}
                 {@const have = inLibrary(c)}
                 <li class="row">
-                  <Poster movie={{ title: c.title, year: c.year, posterUrl: c.thumbnail }} width="54px" />
+                  <Poster movie={{ title: c.title, year: c.year, posterUrl: c.thumbnail, kind: c.kind }} width="54px" />
                   <span class="text">
                     <strong>{c.title}</strong>
                     {#if c.year}<span class="small muted">{c.year}</span>{/if}
@@ -282,9 +284,10 @@
           <span class="label">Name</span>
           <input bind:value={name} maxlength="200" required autocomplete="off" />
         </label>
-        <label class="field">
-          <span class="label">Movies in the series <span class="muted">(optional)</span></span>
+        <div class="field">
+          <label class="label" for="{uid}-count">Movies in the series <span class="muted">(optional)</span></label>
           <input
+            id="{uid}-count"
             bind:value={count}
             inputmode="numeric"
             autocomplete="off"
@@ -294,7 +297,7 @@
           <span class="small {countProblem ? '' : 'muted'}" id="{uid}-count-hint" role={countProblem ? 'alert' : undefined}>
             {countProblem || 'How many there are in all, counting ones you haven’t added. Leave it empty if you don’t know.'}
           </span>
-        </label>
+        </div>
       </form>
       {#snippet footer()}
         <button type="button" class="btn ghost" onclick={() => (editing = false)}>Cancel</button>

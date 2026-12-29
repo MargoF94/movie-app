@@ -13,18 +13,19 @@
   import { router } from '../lib/router.svelte';
   import { library } from '../lib/store.svelte';
   import type { Movie, Status } from '../lib/types';
-  import { plural } from '../lib/util';
+  import { countText, isKindFilter, isShow, KIND_FILTERS, ofKind, yearsText, type KindFilter } from '../lib/shows';
   import { statusLine } from '../lib/viewings';
 
   // The library: a tab for each status (as in Reading Log), one "Sort and filter" sheet, posters or
   // a list (remembered on this device), and Select to change several movies together. The tab,
-  // filters and order live in the address, so Back from a movie returns to the same view.
+  // filters and order live in the address, so Back from a movie returns to the same view. Movies,
+  // TV shows or both (?type=), as Reading Log's Books, Manga and Fics, once the library has a show.
   type Shelf = Exclude<Status, 'none'>;
-  const SHELVES: { value: Shelf; label: string; short: string; empty: string }[] = [
-    { value: 'want', label: 'Want to watch', short: 'Want', empty: 'Nothing on your watchlist yet.' },
-    { value: 'watching', label: 'Currently watching', short: 'Watching', empty: 'You’re not watching anything right now.' },
-    { value: 'watched', label: 'Watched', short: 'Watched', empty: 'No watched movies yet.' },
-    { value: 'stopped', label: 'Didn’t finish', short: 'Didn’t finish', empty: 'No movies you didn’t finish.' },
+  const SHELVES: { value: Shelf; label: string; short: string; empty: (things: string) => string }[] = [
+    { value: 'want', label: 'Want to watch', short: 'Want', empty: () => 'Nothing on your watchlist yet.' },
+    { value: 'watching', label: 'Currently watching', short: 'Watching', empty: () => 'You’re not watching anything right now.' },
+    { value: 'watched', label: 'Watched', short: 'Watched', empty: (t) => `No watched ${t} yet.` },
+    { value: 'stopped', label: 'Didn’t finish', short: 'Didn’t finish', empty: (t) => `No ${t} you didn’t finish.` },
   ];
   /** Long groups in the sheet show this many choices until "Show all". */
   const SHORT_GROUP = 12;
@@ -37,9 +38,17 @@
   });
   const shelf = $derived(SHELVES.find((s) => s.value === show));
 
+  // Movies, TV shows, or both (no type).
+  const type = $derived.by((): KindFilter | undefined => {
+    const v = q.get('type');
+    return isKindFilter(v) ? v : undefined;
+  });
+  const typed = $derived(type ? library.movies.filter((m) => ofKind(m, type)) : library.movies);
+  const things = $derived(type === 'show' ? 'TV shows' : 'movies');
+
   const counts = $derived.by(() => {
     const c: Partial<Record<Status, number>> = {};
-    for (const m of library.movies) {
+    for (const m of typed) {
       const st = library.status(m.id);
       c[st] = (c[st] ?? 0) + 1;
     }
@@ -67,7 +76,7 @@
   const reversed = $derived(q.get('order') === 'reversed');
   const sortInfo = $derived(SORTS.find((s) => s.value === sort)!);
 
-  const shelfMovies = $derived(show ? library.movies.filter((m) => library.status(m.id) === show) : library.movies);
+  const shelfMovies = $derived(show ? typed.filter((m) => library.status(m.id) === show) : typed);
   const results = $derived(sortMovies(shelfMovies.filter((m) => matches(m, filters, ctx)), sort, reversed, ctx));
 
   function setFilter(key: FilterKey, value: string | undefined) {
@@ -120,8 +129,9 @@
   /** The latest finished viewing's day; for a movie being watched, when it was started. */
   const watchedLine = (m: Movie) => statusLine(m, library.viewingsOf(m.id), library.status(m.id));
 
-  const directors = (m: Movie) =>
-    (m.directorIds ?? [])
+  /** Who made it: a movie's directors, a show's creators. */
+  const makers = (m: Movie) =>
+    ((isShow(m) ? m.creatorIds : m.directorIds) ?? [])
       .map((id) => library.peopleById.get(id)?.name)
       .filter(Boolean)
       .join(', ');
@@ -148,8 +158,8 @@
     <Poster movie={m} width="100%" />
     {#if selecting}{@render tick(selected.has(m.id))}{/if}
   </span>
-  <span class="title">{m.title}</span>
-  <span class="small muted">{m.year ?? ''}{!show && st !== 'none' ? `${m.year ? ' · ' : ''}${STATUS_LABEL[st]}` : ''}</span>
+  <span class="title">{m.title}{#if isShow(m)}<span class="visually-hidden">, TV show</span>{/if}</span>
+  <span class="small muted">{yearsText(m)}{!show && st !== 'none' ? `${m.year ? ' · ' : ''}${STATUS_LABEL[st]}` : ''}</span>
   {#if m.rating}<StarRating value={m.rating} size={13} />{/if}
 {/snippet}
 
@@ -159,7 +169,9 @@
   <Poster movie={m} width="54px" />
   <span class="text">
     <strong>{m.title}</strong>
-    {#if m.year || directors(m)}<span class="small muted">{[m.year, directors(m)].filter(Boolean).join(' · ')}</span>{/if}
+    {#if isShow(m) || m.year || makers(m)}
+      <span class="small muted">{[isShow(m) ? 'TV show' : '', yearsText(m), makers(m)].filter(Boolean).join(' · ')}</span>
+    {/if}
     <span class="small line"><Icon name={STATUS_ICON[st]} size={13} /> {watchedLine(m)}</span>
   </span>
   {#if m.rating}<span class="stars"><StarRating value={m.rating} size={13} /></span>{/if}
@@ -181,9 +193,9 @@
 
 <div class="stack" class:with-bar={selecting}>
   <div class="shelves" role="group" aria-label="Status">
-    <button type="button" class:on={!show} aria-pressed={!show} aria-label="All, {library.movies.length}" onclick={() => router.setQuery({ show: undefined })}>
+    <button type="button" class:on={!show} aria-pressed={!show} aria-label="All, {typed.length}" onclick={() => router.setQuery({ show: undefined })}>
       <span>All</span>
-      <span class="count">{library.movies.length}</span>
+      <span class="count">{typed.length}</span>
     </button>
     {#each SHELVES as sh (sh.value)}
       <button
@@ -198,6 +210,18 @@
       </button>
     {/each}
   </div>
+
+  {#if library.hasShows || type}
+    <div class="types" role="group" aria-label="Movies or TV shows">
+      <button type="button" class="chip" class:on={!type} aria-pressed={!type} onclick={() => router.setQuery({ type: undefined })}>Both</button>
+      {#each KIND_FILTERS as k (k.value)}
+        <button type="button" class="chip" class:on={type === k.value} aria-pressed={type === k.value} onclick={() => router.setQuery({ type: k.value })}>
+          {#if k.value === 'show'}<Icon name="tv" size={15} />{:else}<Icon name="film" size={15} />{/if}
+          {k.label}
+        </button>
+      {/each}
+    </div>
+  {/if}
 
   {#if library.movies.length}
     <div class="tools">
@@ -221,7 +245,7 @@
       </ul>
     {/if}
 
-    <p class="small muted flat" role="status">{plural(results.length, 'movie')} · {sortInfo.label.toLowerCase()}, {(reversed ? sortInfo.reversed : sortInfo.first).toLowerCase()}</p>
+    <p class="small muted flat" role="status">{countText(results, type)} · {sortInfo.label.toLowerCase()}, {(reversed ? sortInfo.reversed : sortInfo.first).toLowerCase()}</p>
   {/if}
 
   {#if results.length}
@@ -252,14 +276,14 @@
     {/if}
   {:else if active.length && shelfMovies.length}
     <div class="card empty">
-      <p>No movies match these filters.</p>
+      <p>No {things} match these filters.</p>
       <p><button type="button" class="btn" onclick={clearFilters}>Clear filters</button></p>
     </div>
   {:else}
     <div class="card empty">
-      <p class="icon"><Icon name={shelf ? STATUS_ICON[shelf.value] : 'film'} size={32} /></p>
-      <p>{shelf ? shelf.empty : 'No movies yet.'}</p>
-      <p><a class="btn primary" href="#/add"><Icon name="plus" size={18} /> Add a movie</a></p>
+      <p class="icon"><Icon name={shelf ? STATUS_ICON[shelf.value] : type === 'show' ? 'tv' : 'film'} size={32} /></p>
+      <p>{shelf ? shelf.empty(things) : `No ${things} yet.`}</p>
+      <p><a class="btn primary" href="#/add"><Icon name="plus" size={18} /> {type === 'show' ? 'Add a TV show' : 'Add a movie'}</a></p>
     </div>
   {/if}
 </div>
@@ -326,7 +350,7 @@
   </div>
   {#snippet footer()}
     <button type="button" class="btn ghost" onclick={clearFilters} disabled={!active.length}>Clear all</button>
-    <button type="button" class="btn primary" onclick={() => (sheetOpen = false)}>Show {plural(results.length, 'movie')}</button>
+    <button type="button" class="btn primary" onclick={() => (sheetOpen = false)}>Show {countText(results, type)}</button>
   {/snippet}
 </Modal>
 
@@ -420,6 +444,13 @@
     display: flex;
     gap: 0.5rem;
     align-items: center;
+  }
+
+  /* Movies, TV shows or both. */
+  .types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
   }
 
   .view {

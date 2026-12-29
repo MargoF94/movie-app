@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { STATUSES, STATUS_ICON, STATUS_LABEL } from '../lib/constants';
+  import { isShow, progressWords } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Movie, Status } from '../lib/types';
@@ -51,8 +52,10 @@
         return before === 'watched' ? 'Marked as currently watching, again.' : 'Marked as currently watching.';
       case 'watched':
         return `Marked as watched${day}.`;
-      case 'stopped':
-        return `Marked as didn’t finish${d.minutes !== undefined ? `, at ${d.minutes} min` : ''}.`;
+      case 'stopped': {
+        const far = progressWords(d, isShow(movie));
+        return `Marked as didn’t finish${far ? `, at ${far}` : ''}.`;
+      }
       case 'none':
         return before === 'want' ? 'Taken off your watchlist.' : 'No longer marked as watching.';
     }
@@ -139,12 +142,13 @@
   finishing={watching}
   viewing={watching ? active : undefined}
   runtime={movie.runtimeMinutes}
+  show={isShow(movie) ? movie : undefined}
   movieTitle={movie.title}
   onclose={() => (asking = null)}
   onsave={(f) => {
     const target = asking ?? 'watched';
     asking = null;
-    void apply(target, { date: f.date, minutes: f.minutes, fields: f.details });
+    void apply(target, { date: f.date, minutes: f.minutes, season: f.season, episode: f.episode, fields: f.details });
   }}
 />
 

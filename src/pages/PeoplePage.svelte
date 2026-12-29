@@ -14,6 +14,7 @@
   const ROLE_TABS: { role: Role | undefined; label: string }[] = [
     { role: undefined, label: 'Everyone' },
     { role: 'director', label: 'Directors' },
+    { role: 'creator', label: 'Creators' },
     { role: 'writer', label: 'Writers' },
     { role: 'cast', label: 'Actors' },
   ];
@@ -28,7 +29,7 @@
 
   const everyone = $derived(peopleIndex(library.movies, library.watchedIds, library.peopleById));
   const counts = $derived.by(() => {
-    const c: Record<Role, number> = { director: 0, writer: 0, cast: 0 };
+    const c: Record<Role, number> = { director: 0, creator: 0, writer: 0, cast: 0 };
     for (const r of everyone) for (const x of r.roles) c[x]++;
     return c;
   });
@@ -59,6 +60,8 @@
   <div class="roles" role="group" aria-label="Role">
     {#each ROLE_TABS as t (t.label)}
       {@const n = t.role ? counts[t.role] : everyone.length}
+      <!-- Creators come with TV shows: no tab for them in a library of movies. -->
+      {#if t.role !== 'creator' || n || role === 'creator'}
       <button
         type="button"
         class:on={role === t.role}
@@ -69,6 +72,7 @@
         <span>{t.label}</span>
         <span class="count">{n}</span>
       </button>
+      {/if}
     {/each}
   </div>
 

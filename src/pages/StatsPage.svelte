@@ -3,6 +3,7 @@
   import ColumnChart, { type ColumnSeries } from '../components/charts/ColumnChart.svelte';
   import StatTile from '../components/charts/StatTile.svelte';
   import GoalCard from '../components/GoalCard.svelte';
+  import Icon from '../components/Icon.svelte';
   import { goalYear } from '../lib/goals';
   import { isDay } from '../lib/diary';
   import { router } from '../lib/router.svelte';
@@ -37,8 +38,9 @@
   const stats = $derived(
     computeStats(
       {
-        movies: library.movies,
-        viewings: library.viewings,
+        // Movies only for now: TV shows come to Stats in a later step.
+        movies: library.films,
+        viewings: library.filmViewings,
         people: library.peopleById,
         genreName: (id) => library.genresById.get(id)?.name,
       },
@@ -53,7 +55,7 @@
       return;
     }
     // Start from the period on screen, so neither date is empty.
-    const first = library.viewings.find((v) => isDay(v.date))?.date;
+    const first = library.filmViewings.find((v) => isDay(v.date))?.date;
     const from = period.from ?? (first && first < now ? first : `${now.slice(0, 4)}-01-01`);
     const to = period.to && period.to < now ? period.to : now;
     router.setQuery({ p, from, to });
@@ -82,7 +84,11 @@
 
 <h1>Stats</h1>
 
-{#if !library.viewings.length}
+{#if library.hasShows}
+  <p class="small muted flat shows-note"><Icon name="tv" size={16} /> Stats count movies only for now. TV shows will join them later.</p>
+{/if}
+
+{#if !library.filmViewings.length}
   <p class="empty">Nothing to count yet. Log a viewing on a movie’s page, and your numbers and charts appear here.</p>
 {:else}
   <div class="periods" role="group" aria-label="Period">
@@ -197,6 +203,13 @@
 {/if}
 
 <style>
+  .shows-note {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    margin-bottom: 0.75rem;
+  }
+
   .periods {
     display: flex;
     flex-wrap: wrap;

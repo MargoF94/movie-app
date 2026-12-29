@@ -22,6 +22,7 @@
 
   // The viewing sheet: when a movie was watched (or stopped), and optionally where, who with,
   // the format, the rating that day and a note. Also edits one viewing, how it went included.
+  // For a TV show (`show`), how far is a season and episode, and Watched is the day I finished it.
   let {
     open,
     mode,
@@ -29,6 +30,7 @@
     viewing = undefined,
     date: startDate = undefined,
     runtime = undefined,
+    show = undefined,
     movieTitle,
     onsave,
     onclose,
@@ -43,6 +45,8 @@
     /** The day it starts on when logging (a day chosen in the diary); today otherwise. */
     date?: string;
     runtime?: number;
+    /** Set for a TV show: its size, as far as known. */
+    show?: { seasonCount?: number; episodeCount?: number };
     movieTitle: string;
     onsave: (fields: ViewingEdit) => void;
     onclose: () => void;
@@ -62,6 +66,8 @@
   let day = $state<Day>('today');
   let otherDate = $state('');
   let minutes = $state('');
+  let season = $state('');
+  let episode = $state('');
   let rating = $state<number | undefined>(undefined);
   let place = $state<Place | undefined>(undefined);
   let service = $state('');
@@ -86,7 +92,10 @@
     const start: Day = !date ? 'unknown' : date === today() ? 'today' : date === yesterday() ? 'yesterday' : 'other';
     day = start;
     otherDate = start === 'other' ? date! : '';
-    minutes = v?.stoppedAtMinutes !== undefined && mode !== 'watched' ? String(v.stoppedAtMinutes) : '';
+    const far = mode !== 'watched';
+    minutes = v?.stoppedAtMinutes !== undefined && far ? String(v.stoppedAtMinutes) : '';
+    season = v?.stoppedAtSeason !== undefined && far ? String(v.stoppedAtSeason) : '';
+    episode = v?.stoppedAtEpisode !== undefined && far ? String(v.stoppedAtEpisode) : '';
     const d: ViewingDetails = v ? detailsOf(v) : { place: library.settings.place };
     rating = d.rating;
     place = d.place;
@@ -100,11 +109,14 @@
     error = '';
   }
 
-  const title = $derived(
-    mode === 'edit' ? 'Edit viewing' : mode === 'stopped' ? 'Didn’t finish' : finishing ? 'When did you finish it?' : 'When did you watch it?',
-  );
+  // A show is watched over many days: Watched asks when I finished it.
+  const finishWord = $derived(finishing || show ? 'When did you finish it?' : 'When did you watch it?');
+  const title = $derived(mode === 'edit' ? 'Edit viewing' : mode === 'stopped' ? 'Didn’t finish' : finishWord);
   const dayQuestion = $derived(
-    outcome === 'watching' ? 'When did you start?' : outcome === 'stopped' ? 'When did you stop?' : 'When did you watch it?',
+    outcome === 'watching' ? 'When did you start?' : outcome === 'stopped' ? 'When did you stop?' : show ? 'When did you finish it?' : 'When did you watch it?',
+  );
+  const showSize = $derived(
+    show ? [show.seasonCount ? `${show.seasonCount} season${show.seasonCount === 1 ? '' : 's'}` : '', show.episodeCount ? `${show.episodeCount} episode${show.episodeCount === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') : '',
   );
   const showMinutes = $derived(outcome !== 'finished');
   const DAYS: { value: Day; label: string }[] = [
@@ -154,7 +166,24 @@
       date = otherDate;
     }
     let got: number | undefined;
-    if (showMinutes && minutes.trim()) {
+    let atSeason: number | undefined;
+    let atEpisode: number | undefined;
+    if (showMinutes && show) {
+      // A season or episode number: a whole number from 1.
+      const whole = (text: string, what: string): number | undefined | null => {
+        if (!text.trim()) return undefined;
+        const n = Number(text.trim());
+        if (Number.isInteger(n) && n >= 1 && n < 10000) return n;
+        error = `The ${what} should be a whole number, such as 2.`;
+        return null;
+      };
+      const s = whole(season, 'season');
+      if (s === null) return;
+      const ep = whole(episode, 'episode');
+      if (ep === null) return;
+      atSeason = s;
+      atEpisode = ep;
+    } else if (showMinutes && minutes.trim()) {
       got = Number(minutes);
       if (!Number.isInteger(got) || got < 0) {
         error = 'Minutes should be a whole number, such as 45.';
@@ -171,7 +200,7 @@
       note: note.trim() || undefined,
     };
     for (const k of Object.keys(details) as (keyof ViewingDetails)[]) if (details[k] === undefined) delete details[k];
-    onsave({ outcome: outcome === 'finished' ? undefined : outcome, date, minutes: got, details });
+    onsave({ outcome: outcome === 'finished' ? undefined : outcome, date, minutes: got, season: atSeason, episode: atEpisode, details });
   }
 </script>
 
@@ -206,7 +235,22 @@
       {/if}
     </fieldset>
 
-    {#if showMinutes}
+    {#if showMinutes && show}
+      <fieldset aria-describedby={showSize ? `${uid}-size` : undefined}>
+        <legend class="label">{outcome === 'watching' ? 'How far are you? (optional)' : 'How far did you get? (optional)'}</legend>
+        <div class="row far">
+          <label class="field">
+            <span>Season</span>
+            <input id="{uid}-season" bind:value={season} inputmode="numeric" autocomplete="off" maxlength="4" />
+          </label>
+          <label class="field">
+            <span>Episode</span>
+            <input id="{uid}-episode" bind:value={episode} inputmode="numeric" autocomplete="off" maxlength="4" />
+          </label>
+        </div>
+        {#if showSize}<span class="small muted" id="{uid}-size">It has {showSize}.</span>{/if}
+      </fieldset>
+    {:else if showMinutes}
       <div class="field">
         <label class="label" for="{uid}-minutes">
           {outcome === 'watching' ? 'How far are you? (minutes, optional)' : 'How far did you get? (minutes, optional)'}
@@ -352,6 +396,17 @@
   .date {
     margin-top: 0.6rem;
     max-width: 16rem;
+  }
+
+  /* A show's season and episode, side by side. */
+  .far {
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .far .field {
+    width: 6.5rem;
   }
 
   .rating-row {

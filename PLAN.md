@@ -7,10 +7,11 @@ script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
 phase 3 (Logging), people pages and the TMDB bookmark, phase 4 (Organising: lists, browsing, the diary and
-search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), and phase 5 (Stats, the
-yearly goal, a Home I choose), at https://margof94.github.io/movie-app/.
-Next: phase 6, TV shows (asked for Dec 29, 2026, before the imports), then phase 7, the imports from Letterboxd
-and IMDb; both planned below.
+search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), phase 5 (Stats, the
+yearly goal, a Home I choose) and step 1 of phase 6 (TV shows in the library), at
+https://margof94.github.io/movie-app/.
+Next: phase 6 step 2, seasons and episodes (its episode source still to be chosen), then step 3, then phase 7,
+the imports from Letterboxd and IMDb; all planned below.
 
 ---
 
@@ -82,9 +83,9 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
 
 | Collection | One record is | Fields |
 |---|---|---|
-| `movies` | A movie I watched or want to | title, originalTitle, titleReading, year, releaseDate, runtimeMinutes, directorIds, writerIds, cast (`{personId, character}`, first 10), genreIds, tagIds, countries, languages, originalLanguage, overview, posterUrl, backdropUrl, collectionId, collectionNumber, wikidataId, tmdbId, imdbId, letterboxdUrl, watchlistAt, rating, review, reviewSpoiler, favorite, notes, pinnedAt |
-| `viewings` | One time I watched (or started) a movie | movieId, date, place, service, venue, with, format, rating, note, outcome (unset: finished; `watching`; `stopped`), stoppedAtMinutes (how far I got) |
-| `people` | A director, actor or writer | name, altNames, wikidataId, tmdbId, photoUrl, note |
+| `movies` | A movie or TV show I watched or want to | kind (unset: a movie; `show`), title, originalTitle, titleReading, year (a show's first), endYear (a show's last; unset while running), releaseDate, runtimeMinutes (a show's: one episode), seasonCount, episodeCount, directorIds, creatorIds, writerIds, cast (`{personId, character}`, first 10), genreIds, tagIds, countries, languages, originalLanguage, overview, posterUrl, backdropUrl, collectionId, collectionNumber, wikidataId, tmdbId (a movie's), tmdbTvId (a show's), imdbId, letterboxdUrl, watchlistAt, rating, review, reviewSpoiler, favorite, notes, pinnedAt |
+| `viewings` | One time I watched (or started) a movie or show | movieId, date, place, service, venue, with, format, rating, note, outcome (unset: finished; `watching`; `stopped`), stoppedAtMinutes (how far I got into a movie), stoppedAtSeason and stoppedAtEpisode (how far into a show) |
+| `people` | A director, creator, actor or writer | name, altNames, wikidataId, tmdbId, photoUrl, note |
 | `collections` | A franchise | name, wikidataId, tmdbCollectionId, totalCount, notes |
 | `genres`, `tags` | A name to sort by | name |
 | `lists` | One of my lists | name, description, entries (`{movieId, note}`), ranked |
@@ -95,6 +96,7 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
 - A stopped viewing counts only the minutes watched; runtime is what hours-watched use. A viewing still in
   progress counts the minutes watched so far; the diary and stats leave it out until it's finished or stopped.
 - `outcome` is added in schema 3. Viewings saved before it are stopped when they have `stoppedAtMinutes`.
+- TV shows (schema 4) are records in `movies` with `kind: 'show'`; see phase 6.
 
 ### Statuses (Dec 22, 2026)
 
@@ -572,7 +574,7 @@ What counts, the same on Stats, for the goal and on Home:
     sync, so it can't overwrite a newer choice made on another device.
   - The goal section shows its card even with no goal yet (a button to set one); it can be hidden.
 
-### Phase 6: TV shows (plan, Dec 29, 2026)
+### Phase 6: TV shows (plan, Dec 29, 2026; step 1 built Dec 29, 2026)
 
 Asked for before the imports, so the IMDb import can bring in rated TV shows instead of skipping them. In
 three steps, each published on its own.
@@ -587,6 +589,36 @@ three steps, each published on its own.
   Watched (the day I finished it), Didn't finish (how far I got).
 - The Library shows movies, TV shows or both; search, lists, tags, pins and Home include shows. Stats and the
   goal stay about movies until step 3.
+- **As built (Dec 29, 2026):**
+  - `shows.ts` (pure, unit-tested): `isShow`, `kindWord`, the Library's `KIND_FILTERS` and `ofKind`,
+    `yearsText` ("2019–2023", "2021–", or one year), `sizeText` ("3 seasons, 30 episodes"), `progressWords` /
+    `progressText` (a show's "season 2, episode 5", a movie's "40 of 95 min") and `countText` ("8 movies,
+    1 TV show"). Schema 4.
+  - Wikidata: searches, a person's other works and a series' parts now ask for films and shows together
+    (`WORK_FILTER`: a TMDB movie or TV id, or a film or show class). Results say "TV show" when the description
+    reads like one (`showDescription`, in several languages); a label-search fallback keeps films and shows
+    and leaves people out. `parseMovie` knows a show by its class (TV series, anime and animated series, web
+    series, miniseries, TV programme) or, when it isn't one it knows, by having seasons, episodes or a TMDB TV
+    id; a TV film stays a film. A show's years come from its start and end times (P580, P582) or first airing;
+    a miniseries with no end ended the year it aired; seasons (P2437), episodes (P1113), creators (P170), TMDB
+    TV id (P4983). A TMDB TV link (pasted, or from the bookmark) is looked up by P4983, else by the words in
+    the link. None of these could be checked against live Wikidata from here: made-up shows only.
+  - Adding: `findDuplicate` matches TMDB TV ids, and a title and year only within the same kind.
+    `recordsFromDetails` keeps a show's fields and creators (people records with Wikidata ids, as directors);
+    a pasted TMDB TV id is kept for shows only, and shows get no Letterboxd link. Typing in: "It's a" Movie or
+    TV show; a show asks First year, Last year (empty while running), Seasons, Episodes, Episode length and
+    Created by. Changing a show into a movie drops what only shows have.
+  - How far: a show's viewing in progress or stopped keeps `stoppedAtSeason` and `stoppedAtEpisode` (not
+    minutes); the viewing sheet asks Season and Episode, with "It has 3 seasons, 30 episodes." Finishing clears
+    them. Step 2's episode viewings will use `season` and `episode`, so the two never mix.
+  - Screens: the show page (facts, Created by, "Delete TV show", TMDB's TV link; one tap is Start watching,
+    then Finished it today, then Watch it again); a "TV" mark on posters; the Library's Both / Movies / TV shows
+    row (`?type=`, shown once there's a show; shelf counts follow it) and its first tab named "Movies and TV";
+    Home's library card counts movies and shows apart; Search's group "Movies and shows"; people pages gain
+    Created (and a Creators tab in People when anyone has created a show), and "Their other movies and shows".
+    Stats and the goal use `library.films` / `filmViewings` (movies only) and Stats says so once there's a show.
+    The CSV exports gain Type, Last year, Seasons, Episodes, Created by, TMDB TV id and how far into a show.
+  - Genres: sitcoms count as Comedy, soap operas and telenovelas as Drama.
 
 **Step 2: seasons and episodes**
 - Each show's seasons with their episodes: number, title, the day it aired.
@@ -611,8 +643,9 @@ three steps, each published on its own.
 **Built how**
 - Shows are records in `movies` with `kind: 'show'` (none = a movie), as Reading Log keeps books and fics in
   one collection: lists, tags, pins, search and the Library work for both, and lists and viewings keep
-  pointing by `movieId`. Show-only fields: `creatorIds`, `endYear`, `seasons` (`[{ number, episodes }]`),
-  episode `runtimeMinutes`, ids (Wikidata, IMDb, TMDB TV, TVmaze). Episode viewings add `season` and `episode`.
+  pointing by `movieId`. Show-only fields (step 1): `creatorIds`, `endYear`, `seasonCount`, `episodeCount`,
+  episode `runtimeMinutes`, `tmdbTvId`. Step 2 adds `seasons` (`[{ number, episodes }]`) and a TVmaze id if
+  chosen; episode viewings add `season` and `episode`.
 - `library.json`'s `schema` goes up: other devices need the update before they sync again (an older app says
   "saved by a newer version" and keeps its data). Each device updates itself within minutes while open.
 

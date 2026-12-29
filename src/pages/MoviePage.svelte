@@ -13,14 +13,16 @@
   import { posterSrc } from '../lib/posters';
   import { router } from '../lib/router.svelte';
   import { placeInSeries } from '../lib/series';
+  import { isShow, kindWord, progressText, sizeText, yearsText } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Viewing } from '../lib/types';
-  import { formatDate, formatMinutes, nowIso } from '../lib/util';
+  import { formatDate, formatMinutes, nowIso, today } from '../lib/util';
   import { editViewing, isFinished, isStopped, isWatching, rewatchIds, sortViewings, whereLine, type ViewingEdit } from '../lib/viewings';
 
   // A movie's page: its details, my rating, Log a viewing (one tap) and the status, every
-  // viewing (edit, delete with Undo), my review and notes.
+  // viewing (edit, delete with Undo), my review and notes. A TV show's page is the same, with its
+  // years, seasons and creators, and Start watching as the one tap (a show isn't seen in a day).
   let { id }: { id: string } = $props();
 
   const movie = $derived(library.movie(id));
@@ -33,9 +35,14 @@
     return (movie?.tagIds ?? []).map((t) => byId.get(t)).filter((t) => !!t);
   });
 
+  const show = $derived(isShow(movie));
   const facts = $derived(
     movie
-      ? [movie.year, movie.runtimeMinutes ? formatMinutes(movie.runtimeMinutes) : '', movie.countries.map(countryName).join(', ')]
+      ? (show
+          ? ['TV show', yearsText(movie), sizeText(movie), movie.runtimeMinutes ? `${formatMinutes(movie.runtimeMinutes)} an episode` : '']
+          : [movie.year, movie.runtimeMinutes ? formatMinutes(movie.runtimeMinutes) : '']
+        )
+          .concat(movie.countries.map(countryName).join(', '))
           .filter(Boolean)
           .join(' · ')
       : '',
@@ -106,6 +113,7 @@
     if (movie.wikidataId) out.push({ label: 'Wikidata', href: `https://www.wikidata.org/wiki/${movie.wikidataId}` });
     if (movie.imdbId) out.push({ label: 'IMDb', href: `https://www.imdb.com/title/${movie.imdbId}/` });
     if (movie.tmdbId) out.push({ label: 'TMDB', href: `https://www.themoviedb.org/movie/${movie.tmdbId}` });
+    else if (movie.tmdbTvId) out.push({ label: 'TMDB', href: `https://www.themoviedb.org/tv/${movie.tmdbTvId}` });
     if (movie.letterboxdUrl?.startsWith('https://letterboxd.com/')) out.push({ label: 'Letterboxd', href: movie.letterboxdUrl });
     return out;
   });
@@ -118,9 +126,9 @@
   const what = (v: Viewing) => (isWatching(v) ? 'Currently watching' : isStopped(v) ? 'Didn’t finish' : 'Watched');
   function when(v: Viewing): string {
     const day = v.date ? (isWatching(v) ? `Since ${formatDate(v.date)}` : formatDate(v.date)) : 'Day not known';
-    const got = v.stoppedAtMinutes;
-    if (got === undefined || isFinished(v)) return day;
-    return `${day}, ${isWatching(v) ? 'up to' : 'stopped at'} ${got} min`;
+    const got = isFinished(v) ? undefined : progressText(v, movie);
+    if (!got) return day;
+    return `${day}, ${isWatching(v) ? 'up to' : 'stopped at'} ${got}`;
   }
 
 
@@ -129,16 +137,26 @@
     toasts.show('Viewing saved.', 'info', undefined, { label: 'Undo', run: () => void undo() });
   }
 
-  // ---- one tap: watched today, at the usual place; details can be added after ----
+  // ---- one tap: watched today, at the usual place; details can be added after. A show (not
+  // watched in a day) starts today instead, and is finished the same way. ----
   const watchingNow = $derived(library.status(id) === 'watching');
+  const startsShow = $derived(show && !watchingNow);
+  const oneTap = $derived(
+    watchingNow ? 'Finished it today' : !show ? 'Log a viewing' : library.status(id) === 'watched' ? 'Watch it again' : 'Start watching',
+  );
 
   async function logToday() {
     if (!movie) return;
     const finishing = watchingNow;
-    const done = await library.logToday(movie);
+    const starting = startsShow;
+    const place = library.settings.place;
+    const done = starting
+      ? await library.setStatus(movie, 'watching', { date: today(), fields: place ? { place } : undefined })
+      : await library.logToday(movie);
     if (!done) return;
     const loggedId = done.viewing?.id;
-    toasts.show(finishing ? 'Marked as watched today.' : 'Logged for today.', 'info', undefined, [
+    const message = starting ? 'Marked as currently watching, from today.' : finishing ? 'Marked as watched today.' : 'Logged for today.';
+    toasts.show(message, 'info', undefined, [
       {
         label: 'Add details',
         run: () => {
@@ -206,7 +224,7 @@
 {/snippet}
 
 {#if !movie}
-  <h1>Movie not found</h1>
+  <h1>Not found</h1>
   <p>It may have been deleted, maybe on another device. <a href="#/library">Go to the library</a></p>
 {:else}
   <div class="movie-page" class:tinted={tint?.vivid} style={tint ? styleOf(tint.vars) : undefined}>
@@ -221,7 +239,11 @@
           {/if}
           {#if movie.titleReading}<p class="flat small muted">{movie.titleReading}</p>{/if}
           {#if facts}<p class="flat small muted">{facts}</p>{/if}
-          {#if peopleOf(movie.directorIds).length}<p class="flat small">Directed by {@render names(movie.directorIds)}</p>{/if}
+          {#if show && peopleOf(movie.creatorIds ?? []).length}
+            <p class="flat small">Created by {@render names(movie.creatorIds ?? [])}</p>
+          {:else if !show && peopleOf(movie.directorIds).length}
+            <p class="flat small">Directed by {@render names(movie.directorIds)}</p>
+          {/if}
           {#if genres.length || tags.length}
             <p class="flat chips">
               {#each genres as g (g!.id)}<a class="chip" href="#/library?genre={encodeURIComponent(g!.id)}" aria-label="Genre: {g!.name}">{g!.name}</a>{/each}
@@ -263,8 +285,8 @@
 
       <div class="row">
         <button type="button" class="btn primary" onclick={logToday}>
-          <Icon name="checkCircle" size={18} />
-          {watchingNow ? 'Finished it today' : 'Log a viewing'}
+          <Icon name={startsShow ? 'play' : 'checkCircle'} size={18} />
+          {oneTap}
         </button>
         <StatusMenu {movie} />
       </div>
@@ -388,10 +410,11 @@
         </section>
       {/if}
 
-      {#if movie.directorIds.length || movie.writerIds.length}
+      {#if movie.directorIds.length || movie.writerIds.length || movie.creatorIds?.length}
         <section class="stack tight" aria-labelledby="crew-h">
           <h2 id="crew-h">Crew</h2>
           <dl class="crew">
+            {#if peopleOf(movie.creatorIds ?? []).length}<dt>Created by</dt><dd>{@render names(movie.creatorIds ?? [])}</dd>{/if}
             {#if peopleOf(movie.directorIds).length}<dt>Directed by</dt><dd>{@render names(movie.directorIds)}</dd>{/if}
             {#if peopleOf(movie.writerIds).length}<dt>Written by</dt><dd>{@render names(movie.writerIds)}</dd>{/if}
             {#if movie.languages.length}<dt>Languages</dt><dd>{movie.languages.map(languageName).join(', ')}</dd>{/if}
@@ -413,13 +436,13 @@
                     class="neighbour"
                     class:next={n.label === 'Next'}
                     href="#/movie/{n.m.id}"
-                    aria-label="{n.label}: {n.m.title}{n.m.year ? ` (${n.m.year})` : ''}"
+                    aria-label="{n.label}: {n.m.title}{n.m.year ? ` (${yearsText(n.m)})` : ''}"
                   >
                     <Poster movie={n.m} width={48} />
                     <span class="ntext">
                       <span class="small muted">{n.label}</span>
                       <strong>{n.m.title}</strong>
-                      {#if n.m.year}<span class="small muted">{n.m.year}</span>{/if}
+                      {#if n.m.year}<span class="small muted">{yearsText(n.m)}</span>{/if}
                     </span>
                   </a>
                 {/if}
@@ -442,7 +465,7 @@
 
       <div class="row manage">
         <a class="btn" href="#/movie/{movie.id}/edit"><Icon name="edit" size={18} /> Edit details</a>
-        <button type="button" class="btn ghost danger" onclick={remove}><Icon name="trash" size={18} /> Delete movie</button>
+        <button type="button" class="btn ghost danger" onclick={remove}><Icon name="trash" size={18} /> Delete {kindWord(movie)}</button>
       </div>
     </article>
 
@@ -467,6 +490,7 @@
       mode="edit"
       viewing={editingViewing ?? undefined}
       runtime={movie.runtimeMinutes}
+      show={show ? movie : undefined}
       movieTitle={movie.title}
       onclose={() => (editingViewing = null)}
       onsave={(f) => {
