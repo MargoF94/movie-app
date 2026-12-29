@@ -7,7 +7,7 @@ script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
 phase 3 (Logging), people pages and the TMDB bookmark, at https://margof94.github.io/movie-app/.
-Next: phase 4 (Organising), with a short plan first.
+Next: phase 4 (Organising), planned below; waiting for the owner's go-ahead.
 
 ---
 
@@ -152,7 +152,8 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
    ratings, reviews; (2) the Library: list view, filters, sorting, editing several movies together; (3) the
    movie page's look: poster colour behind it, previous/next in a series.
 4. **Organising:** lists (drag or up/down, notes, ranking), tags, people pages, collections, Browse, Diary
-   (month calendar with posters, list by month).
+   (month calendar with posters, list by month). In four steps, each published on its own (details below):
+   (1) lists; (2) browsing: people, series, genres and the rest; (3) the diary; (4) search.
 5. **Stats, goals, Home:** stats for any period with a table view under every chart, yearly goal and pace,
    Home sections I choose and order.
 6. **Imports:** Letterboxd ZIP and IMDb CSVs, with a preview, matching to Wikidata in small, slow batches
@@ -312,6 +313,60 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
     name, "Part 2 · 2 of 3 in your library" (the total when Wikidata gives it), and cards for the previous and
     next movies in the library, one under the other on phones, side by side from 600 px. The order is the part
     numbers when every movie has one, otherwise when they came out.
+
+### Phase 4: Organising (plan, Dec 29, 2026)
+
+Tags (on movies, as Library filters, with Select, managed in Settings) and people's pages are done. Search isn't
+in the brief's build order; it's added here as step 4, being a way to find things.
+
+As in Reading Log, lists and browsing live in the Library tab: a row of links at the top of the Library
+(**Movies**, Lists, People, Series, Genres, Tags, Countries, Languages, Decades), scrolling sideways on a phone
+(Reading Log's BrowseNav). The Library tab stays lit on those pages. "Movies" rather than Reading Log's "All",
+as the Library's status tabs already have an All.
+
+**Step 1: lists**
+- Lists (`#/lists`): every list with its first posters and how many movies it has; **New list**.
+- A list's page (`#/list/<id>`), as Reading Log's ListPage: name, description (Markdown), and its movies in order.
+  Each row: a handle to drag, **Move up** and **Move down** (for the keyboard and VoiceOver), poster, title,
+  year · director, my rating, and a note written on the row. **Ranked** shows numbers 1, 2, 3… Removing a movie
+  gives Undo; deleting the list asks first, then gives Undo. Name and description can be changed.
+- On a movie's page, a Lists section: the lists it's in, and **Add to a list** (tick lists, or start a new one).
+- Library → Select gets **Lists**: all / some / none for each list, as tags do (added at the end; taken off).
+- A list is one record (as Reading Log's): if the same list is changed on two devices before they sync, the
+  later change wins. A movie deleted from the library is left out of lists shown, but its entry is kept, so
+  undoing the deletion puts it back in its place.
+
+**Step 2: browsing: people, series and the rest**
+- People (`#/people`): everyone in the library, most watched first (then most movies, then name); a box to find
+  a name in any script; Directors, Writers and Actors chips. Each row: the name (and in its own script), roles,
+  "3 movies · 2 watched", my average rating; it opens the person's page. No photos in the list: they come from
+  Wikipedia on each person's page, and a list would ask for too many at once.
+- Series (`#/series`): every series with how many of its movies I have and have watched ("2 of 5" when the
+  total is known). A series page (`#/series/<id>`): its movies in the library in order, watched or not, with my
+  ratings; notes (Markdown); and for series from Wikidata the rest of the series, to add
+  (`haswbstatement:P179=Q…`, as people's other movies; nothing fetched is saved). The movie page's series name
+  becomes a link to it.
+- Genres, Tags, Countries, Languages, Decades (`#/browse/<kind>`), as Reading Log's BrowseIndex: each with how
+  many movies I have and have watched; A–Z or most movies; a box to filter. Each opens the Library filtered by
+  it, so the Library is their detail page.
+
+**Step 3: the diary**
+- Diary tab (`#/diary`), as Reading Log's calendar: a month of days with a small poster on each day I watched
+  something (more than one: the first and "+2"), today marked, weeks starting on the day set in Settings;
+  Previous, Next and Today; how many movies that month. The month and the view are in the address
+  (`?d=2026-12-29&view=list`), so Back returns to them.
+- List view: by month, newest first: the day, poster, title, rewatch, rating that day and where; a heading per
+  month with its count. Old viewings without a day come last, under "Day not known".
+- Tapping a day: its viewings (open the movie, edit the viewing) and **Log a viewing on this day**: pick a movie
+  from the library (a box to find it; the watchlist and recently added first), then the usual viewing sheet for
+  that day; or **Find a new movie**, which opens Add and logs it on that day.
+- Viewings still in progress stay out until they end (as now).
+
+**Step 4: search**
+- Search (top bar on phones, side menu on computers), as Reading Log's SearchPage: one box, results by kind:
+  movies (title, original title, romanisation, in any script), people (names in every script), series, lists,
+  genres and tags; then movies whose review, notes or a viewing's note has the words, shown in context.
+  Capitals and accents don't matter (е and ё count as one). It searches the device only, so it works offline.
 
 ## 6. Not possible / changed
 
