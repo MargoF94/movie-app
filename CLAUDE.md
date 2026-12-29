@@ -52,10 +52,12 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
 | `src/lib/people.ts` | A person's movies in the library by role (`creditsByRole`, newest first) and `personStats` (movies, watched, my average) |
 | `src/lib/genres.ts` | The usual genres (fixed ids `g-…`) and `genresFromLabel()` for Wikidata's many genre labels |
 | `src/lib/constants.ts` | Countries and languages: names ↔ codes (`countryCode`, `languageCode`, old countries like SU); `STATUSES` with labels and icons |
-| `src/lib/markdown.ts`, `placeholder.ts` | Markdown → clean HTML (spoilers); drawn-poster colour and title size |
+| `src/lib/markdown.ts`, `placeholder.ts` | Markdown → clean HTML (spoilers); drawn-poster colour (`placeholderColour`, and as numbers `placeholderRgb`) and title size |
+| `src/lib/posterColour.ts` | A movie page in its poster's colour, copied from Reading Log's coverColour.ts: `dominantColour`, `posterColour` (remembered per device), `pageTint` (light and dark wash and accent; `readableWash` keeps text on the wash at 4.5:1, `readableShade` keeps links readable on the wash, page and cards) |
+| `src/lib/series.ts` | A series in the library: `seriesMovies` (by part number when all have one, else by when they came out) and `placeInSeries` (index, previous, next) |
 | `src/lib/appUpdate.ts` | Service worker registration, update checks, reload at a quiet moment |
 | `src/App.svelte` | Shell: tabs / side menu, top bar, routes, toasts (each can carry several buttons: `toasts.show(text, kind, ms, [actions])`), theme, spoiler reveal |
-| `src/pages/` | `Home` (Currently watching, counts), `Add` (search, link, preview), `MovieForm` (type in / edit details, poster), `MoviePage` (your rating, favourite, Log a viewing, status, Your viewings, review, notes; names link to people), `PersonPage` (`#/person/<id>`: movies by role, counts, average; bio, photo and other movies from Wikidata), `Library` (a tab per status; Sort and filter sheet, filter chips; posters or list; Select with a bar of Tags, Genres, Series), `Settings` |
+| `src/pages/` | `Home` (Currently watching, counts), `Add` (search, link, preview), `MovieForm` (type in / edit details, poster), `MoviePage` (in its poster's colour; your rating, favourite, Log a viewing, status, Your viewings, review, notes; names link to people; Series with previous and next), `PersonPage` (`#/person/<id>`: movies by role, counts, average; bio, photo and other movies from Wikidata), `Library` (a tab per status; Sort and filter sheet, filter chips; posters or list; Select with a bar of Tags, Genres, Series), `Settings` |
 | `src/components/` | `Modal` (native dialog), `Poster` (picture or drawn), `StatusMenu` (as Reading Log's), `ViewingDialog` (which day, how far, rating that day, where, who with, format, note; edits a viewing), `StarRating` (Reading Log's half stars; `ratingText`), `TextDialog` (review / notes: Write, Preview, Has spoilers), `ChoiceField` (one choice: used before, usual ones, Other… to type), `PeopleField` (who with: names one by one; a typed name counts before it's added), `AddAs` (add with a status), `BulkEdit` (Select's sheet: tags and genres all/some/none, series; one save with Undo), `SyncBadge`, `ManageNames`, `Icon`, `ComingSoon` |
 
 ## Invariants (don't regress)
@@ -95,6 +97,14 @@ It copies the patterns of Reading Log (github.com/MargoF94/reading-app): check t
   in `settings` and not in localStorage.
 - `#/add?url=…&title=…` (the bookmark) only looks the movie up and shows it; adding always takes a tap, since any
   site can open that address. The app never contacts TMDB, IMDb or Letterboxd: only Wikidata and Wikipedia.
+- The movie page's wash (`.wash`, `z-index: -1`) is placed against the whole window and drawn just behind the page:
+  keep `html` without a background (body's fills the window) and the page's ancestors unpositioned, or it vanishes.
+  A browser check reads the pixel beside the title.
+- `posterColour.ts` copies app.css's `--bg`, `--surface`, `--surface-2`, `--text` and `--text-2`: change both together.
+  tests/posterColour.test.ts reads app.css and fails if text would be hard to read on a wash.
+- Poster colours are a cache in localStorage (`movie-app:poster-colours`, as Reading Log's cover colours): derived,
+  not a screen choice, and read at once so a page opens in its colour. A picture that can't be loaded isn't
+  remembered (tried again; the page uses the drawn colour meanwhile); one that can't be read is, for 30 days.
 - Avoid regex lookbehind and other very new syntax: older iPhones fail to load the whole module.
 - Touch targets ≥ 44 px, every control labelled, text contrast ≥ 4.5:1 in both themes (browser checks test
   the first two). Dark colours are defined for both `prefers-color-scheme: dark` and `[data-theme=dark]`.

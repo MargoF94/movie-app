@@ -6,8 +6,8 @@ private GitHub repository. No server, no account, no ads. Interface in English; 
 script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
-phase 3 (Logging) steps 1 and 2, people pages and the TMDB bookmark, at https://margof94.github.io/movie-app/.
-Next: phase 3 step 3 (the movie page's look), planned below.
+phase 3 (Logging), people pages and the TMDB bookmark, at https://margof94.github.io/movie-app/.
+Next: phase 4 (Organising), with a short plan first.
 
 ---
 
@@ -298,6 +298,20 @@ machine: Wikimedia limits requests from shared cloud addresses, so it is tried o
 **Step 3: the movie page's look**
 - The poster's colour washed behind the top of the page (drawn posters use their own colour).
 - Previous and next in a series, when they're in the library.
+- As built (Dec 29, 2026):
+  - Reading Log's cover colours (its coverColour.ts) copied as `posterColour.ts`: the poster's most common
+    colour, vivid ones counting more, makes a soft wash across the top of the window (the first screen, fading
+    out), and links and buttons take a shade of it that reads well. Unlike Reading Log, the wash is kept light
+    (or dark) enough for the title, muted text and links written on it (4.5:1, checked against app.css's colours).
+  - Drawn posters colour the wash only: their colours are muted on purpose, and links in them looked grey.
+  - A poster's colour is worked out once per device and remembered (localStorage, as Reading Log), so the page
+    has it at once next time. A picture that can't be loaded (offline) isn't remembered: the page uses the drawn
+    poster's colour, as the poster itself is drawn then, and tries again next time. One that loads but can't be
+    read (another site that doesn't allow it) is remembered for 30 days, with no wash.
+  - Series is its own section (it was a line under Crew, shown only with a director or writer): the series'
+    name, "Part 2 · 2 of 3 in your library" (the total when Wikidata gives it), and cards for the previous and
+    next movies in the library, one under the other on phones, side by side from 600 px. The order is the part
+    numbers when every movie has one, otherwise when they came out.
 
 ## 6. Not possible / changed
 

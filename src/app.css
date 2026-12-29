@@ -84,9 +84,10 @@
   box-sizing: border-box;
 }
 
+/* No background here: body's fills the whole window (CSS hands it on), so the movie page's
+   wash of colour, drawn just behind the page, isn't hidden under it. */
 html {
   -webkit-text-size-adjust: 100%;
-  background: var(--bg);
 }
 
 body {

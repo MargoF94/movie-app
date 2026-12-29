@@ -88,7 +88,11 @@ test('finds a movie by title, adds it, and knows it’s in the library', async (
   await expect(main).toContainText('Anna Vetrova');
   await expect(main).toContainText('as Commander Vega');
   await expect(main).toContainText('Анна Ветрова');
-  await expect(main).toContainText('Orbit Station series, part 1');
+  const series = main.getByRole('region', { name: 'Series' });
+  await expect(series).toContainText('Orbit Station series');
+  await expect(series).toContainText('Part 1 · The only one in your library');
+  // Wikipedia's poster (the fake one is dark blue): the page takes its colour.
+  await expect(page.locator('.movie-page.tinted')).toBeAttached();
   await expect(main.getByRole('link', { name: /IMDb/ })).toHaveAttribute('href', 'https://www.imdb.com/title/tt9000001/');
   await expect(main.getByRole('link', { name: /Letterboxd/ })).toHaveAttribute('href', 'https://letterboxd.com/film/orbit-station/');
   await expect(main).toContainText('CC BY-SA 4.0');

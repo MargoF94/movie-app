@@ -7,7 +7,11 @@
   import ViewingDialog from '../components/ViewingDialog.svelte';
   import { countryName, languageName, PLACE_LABEL } from '../lib/constants';
   import { renderMarkdown } from '../lib/markdown';
+  import { placeholderRgb } from '../lib/placeholder';
+  import { knownPosterColour, pageTint, posterColour, styleOf, type PageTint } from '../lib/posterColour';
+  import { posterSrc } from '../lib/posters';
   import { router } from '../lib/router.svelte';
+  import { placeInSeries } from '../lib/series';
   import { library } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Viewing } from '../lib/types';
@@ -35,6 +39,51 @@
           .join(' · ')
       : '',
   );
+
+  // ---- the page in its poster's colour, as Reading Log's book pages: a soft wash behind the top,
+  // links and buttons in a shade of it. A drawn poster gives its own colour. ----
+  const posterUrl = $derived(movie?.posterUrl);
+  const movieTitle = $derived(movie?.title ?? '');
+  let tint = $state<PageTint | null>(null);
+  $effect(() => {
+    const url = posterUrl;
+    const title = movieTitle;
+    // A drawn poster colours the wash only: its colours are muted on purpose.
+    const drawn = () => (title ? pageTint(placeholderRgb(title), false) : null);
+    if (!url) {
+      tint = drawn();
+      return;
+    }
+    // Worked out on an earlier visit: straight away, without waiting for the picture.
+    const known = knownPosterColour(url);
+    if (known !== undefined) {
+      tint = known && pageTint(known);
+      return;
+    }
+    tint = null;
+    let cancelled = false;
+    void posterColour(url, posterSrc).then((c) => {
+      // Not loaded (offline, say): the poster is drawn instead, and so is its colour.
+      if (!cancelled) tint = c === undefined ? drawn() : c && pageTint(c);
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  // ---- its series: where it stands among the series' movies in the library ----
+  const series = $derived(movie && collection ? placeInSeries(library.movies, movie) : undefined);
+  const seriesLine = $derived.by(() => {
+    if (!movie || !series) return '';
+    const have = series.movies.length;
+    const total = collection?.totalCount && collection.totalCount >= have ? collection.totalCount : undefined;
+    return [
+      movie.collectionNumber ? `Part ${movie.collectionNumber}` : '',
+      total ? `${have} of ${total} in your library` : have === 1 ? 'The only one in your library' : `${have} in your library`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  });
 
   // Only real web addresses become links (a backup file could hold anything).
   const wikipedia = $derived(movie?.wikipediaUrl && /^https:\/\/[a-z-]+\.(m\.)?wikipedia\.org\//.test(movie.wikipediaUrl) ? movie.wikipediaUrl : undefined);
@@ -147,218 +196,364 @@
   <h1>Movie not found</h1>
   <p>It may have been deleted, maybe on another device. <a href="#/library">Go to the library</a></p>
 {:else}
-  <article class="stack page">
-    <header class="top">
-      <Poster {movie} width="clamp(110px, 32vw, 220px)" eager />
-      <div class="info">
-        <h1>{movie.title}</h1>
-        {#if movie.originalTitle}
-          <p class="flat orig" lang={movie.originalLanguage}>{movie.originalTitle}</p>
-        {/if}
-        {#if movie.titleReading}<p class="flat small muted">{movie.titleReading}</p>{/if}
-        {#if facts}<p class="flat small muted">{facts}</p>{/if}
-        {#if peopleOf(movie.directorIds).length}<p class="flat small">Directed by {@render names(movie.directorIds)}</p>{/if}
-        {#if genres.length || tags.length}
-          <p class="flat chips">
-            {#each genres as g (g!.id)}<a class="chip" href="#/library?genre={encodeURIComponent(g!.id)}" aria-label="Genre: {g!.name}">{g!.name}</a>{/each}
-            {#each tags as t (t!.id)}<a class="chip tag" href="#/library?tag={encodeURIComponent(t!.id)}" aria-label="Tag: {t!.name}"><Icon name="tag" size={12} />{t!.name}</a>{/each}
-          </p>
-        {/if}
-      </div>
-    </header>
-
-    <div class="rate">
-      <span class="label" aria-hidden="true">Your rating</span>
-      <div class="rate-row">
-        <StarRating value={movie.rating} size={32} label="Your rating" onchange={rate} />
-        {#if movie.rating}<span class="small muted" aria-hidden="true">{ratingText(movie.rating)}</span>{/if}
-        <button
-          type="button"
-          class="btn icon ghost fav"
-          class:on={movie.favorite}
-          aria-pressed={!!movie.favorite}
-          aria-label="Favourite"
-          title="Favourite"
-          onclick={toggleFavorite}
-        >
-          <Icon name="heart" size={24} filled={!!movie.favorite} />
-        </button>
-      </div>
-    </div>
-
-    <div class="row">
-      <button type="button" class="btn primary" onclick={logToday}>
-        <Icon name="checkCircle" size={18} />
-        {watchingNow ? 'Finished it today' : 'Log a viewing'}
-      </button>
-      <StatusMenu {movie} />
-    </div>
-
-    {#if viewings.length}
-      <section class="stack tight" aria-labelledby="viewings-h">
-        <h2 id="viewings-h">Your viewings</h2>
-        <ul class="viewings">
-          {#each viewings as v (v.id)}
-            <li>
-              <span class="vicon" class:ok={isFinished(v)}>
-                <Icon name={isWatching(v) ? 'play' : isStopped(v) ? 'stop' : 'checkCircle'} size={20} />
-              </span>
-              <span class="what">
-                <span>{what(v)}{rewatches.has(v.id) ? ' (rewatch)' : ''}</span>
-                <span class="small muted">{when(v)}</span>
-                {#if v.rating}<StarRating value={v.rating} size={14} />{/if}
-                {#if details(v)}<span class="small">{details(v)}</span>{/if}
-                {#if v.note}
-                  <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
-                  <span class="small prose vnote">{@html renderMarkdown(v.note)}</span>
-                {/if}
-              </span>
-              <button type="button" class="btn ghost icon" aria-label="Edit viewing: {what(v)}, {when(v)}" onclick={() => (editingViewing = v)}>
-                <Icon name="edit" size={18} />
-              </button>
-              <button type="button" class="btn ghost icon" aria-label="Delete viewing: {what(v)}, {when(v)}" onclick={() => deleteViewing(v)}>
-                <Icon name="trash" size={18} />
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    <section class="stack tight" aria-labelledby="review-h">
-      <div class="head">
-        <h2 id="review-h">Your review</h2>
-        {#if movie.review}
-          <button type="button" class="btn ghost small" onclick={() => (writing = 'review')}><Icon name="edit" size={16} /> Edit review</button>
-        {/if}
-      </div>
-      {#if !movie.review}
-        <p class="flat"><button type="button" class="btn" onclick={() => (writing = 'review')}><Icon name="edit" size={18} /> Write a review</button></p>
-      {:else if movie.reviewSpoiler && spoilersShown !== movie.id}
-        <p class="flat hidden-review">
-          <span class="small muted">This review has spoilers.</span>
-          <button type="button" class="btn small" onclick={() => (spoilersShown = movie!.id)}>Show review</button>
-        </p>
-      {:else}
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
-        <div class="prose">{@html renderMarkdown(movie.review)}</div>
-      {/if}
-    </section>
-
-    <section class="stack tight" aria-labelledby="notes-h">
-      <div class="head">
-        <h2 id="notes-h">Notes</h2>
-        <button type="button" class="btn ghost small" onclick={() => (writing = 'notes')}>
-          <Icon name={movie.notes ? 'edit' : 'plus'} size={16} />
-          {movie.notes ? 'Edit notes' : 'Add notes'}
-        </button>
-      </div>
-      {#if movie.notes}
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
-        <div class="prose">{@html renderMarkdown(movie.notes)}</div>
-      {:else}
-        <p class="flat small muted">Private notes, just for you: where you heard of it, what to look out for.</p>
-      {/if}
-    </section>
-
-    {#if movie.overview}
-      <section class="stack tight" aria-labelledby="about-h">
-        <h2 id="about-h">About</h2>
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
-        <div class="prose">{@html renderMarkdown(movie.overview)}</div>
-        {#if movie.overviewSource === 'wikipedia' && wikipedia}
-          <p class="flat small muted">
-            From <a href={wikipedia} target="_blank" rel="noopener noreferrer">Wikipedia</a>, under
-            <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>
-          </p>
-        {/if}
-      </section>
-    {/if}
-
-    {#if movie.cast.length}
-      <section class="stack tight" aria-labelledby="cast-h">
-        <h2 id="cast-h">Cast</h2>
-        <ul class="people">
-          {#each movie.cast as c (c.personId)}
-            {@const p = person(c.personId)}
-            {#if p}
-              <li>
-                <a class="person" href="#/person/{p.id}">
-                  <span class="name">{p.name}</span>
-                  {#if p.altNames[0]}<span class="small muted">{p.altNames[0]}</span>{/if}
-                  {#if c.character}<span class="small muted">as {c.character}</span>{/if}
-                </a>
-              </li>
-            {/if}
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    {#if movie.directorIds.length || movie.writerIds.length}
-      <section class="stack tight" aria-labelledby="crew-h">
-        <h2 id="crew-h">Crew</h2>
-        <dl class="crew">
-          {#if peopleOf(movie.directorIds).length}<dt>Directed by</dt><dd>{@render names(movie.directorIds)}</dd>{/if}
-          {#if peopleOf(movie.writerIds).length}<dt>Written by</dt><dd>{@render names(movie.writerIds)}</dd>{/if}
-          {#if movie.languages.length}<dt>Languages</dt><dd>{movie.languages.map(languageName).join(', ')}</dd>{/if}
-          {#if collection}
-            <dt>Series</dt>
-            <dd>{collection.name}{movie.collectionNumber ? `, part ${movie.collectionNumber}` : ''}</dd>
+  <div class="movie-page" class:tinted={tint?.vivid} style={tint ? styleOf(tint.vars) : undefined}>
+    {#if tint}<div class="wash" aria-hidden="true"></div>{/if}
+    <article class="stack page">
+      <header class="top">
+        <Poster {movie} width="clamp(110px, 32vw, 220px)" eager />
+        <div class="info">
+          <h1>{movie.title}</h1>
+          {#if movie.originalTitle}
+            <p class="flat orig" lang={movie.originalLanguage}>{movie.originalTitle}</p>
           {/if}
-        </dl>
+          {#if movie.titleReading}<p class="flat small muted">{movie.titleReading}</p>{/if}
+          {#if facts}<p class="flat small muted">{facts}</p>{/if}
+          {#if peopleOf(movie.directorIds).length}<p class="flat small">Directed by {@render names(movie.directorIds)}</p>{/if}
+          {#if genres.length || tags.length}
+            <p class="flat chips">
+              {#each genres as g (g!.id)}<a class="chip" href="#/library?genre={encodeURIComponent(g!.id)}" aria-label="Genre: {g!.name}">{g!.name}</a>{/each}
+              {#each tags as t (t!.id)}<a class="chip tag" href="#/library?tag={encodeURIComponent(t!.id)}" aria-label="Tag: {t!.name}"><Icon name="tag" size={12} />{t!.name}</a>{/each}
+            </p>
+          {/if}
+        </div>
+      </header>
+
+      <div class="rate">
+        <span class="label" aria-hidden="true">Your rating</span>
+        <div class="rate-row">
+          <StarRating value={movie.rating} size={32} label="Your rating" onchange={rate} />
+          {#if movie.rating}<span class="small muted" aria-hidden="true">{ratingText(movie.rating)}</span>{/if}
+          <button
+            type="button"
+            class="btn icon ghost fav"
+            class:on={movie.favorite}
+            aria-pressed={!!movie.favorite}
+            aria-label="Favourite"
+            title="Favourite"
+            onclick={toggleFavorite}
+          >
+            <Icon name="heart" size={24} filled={!!movie.favorite} />
+          </button>
+        </div>
+      </div>
+
+      <div class="row">
+        <button type="button" class="btn primary" onclick={logToday}>
+          <Icon name="checkCircle" size={18} />
+          {watchingNow ? 'Finished it today' : 'Log a viewing'}
+        </button>
+        <StatusMenu {movie} />
+      </div>
+
+      {#if viewings.length}
+        <section class="stack tight" aria-labelledby="viewings-h">
+          <h2 id="viewings-h">Your viewings</h2>
+          <ul class="viewings">
+            {#each viewings as v (v.id)}
+              <li>
+                <span class="vicon" class:ok={isFinished(v)}>
+                  <Icon name={isWatching(v) ? 'play' : isStopped(v) ? 'stop' : 'checkCircle'} size={20} />
+                </span>
+                <span class="what">
+                  <span>{what(v)}{rewatches.has(v.id) ? ' (rewatch)' : ''}</span>
+                  <span class="small muted">{when(v)}</span>
+                  {#if v.rating}<StarRating value={v.rating} size={14} />{/if}
+                  {#if details(v)}<span class="small">{details(v)}</span>{/if}
+                  {#if v.note}
+                    <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
+                    <span class="small prose vnote">{@html renderMarkdown(v.note)}</span>
+                  {/if}
+                </span>
+                <button type="button" class="btn ghost icon" aria-label="Edit viewing: {what(v)}, {when(v)}" onclick={() => (editingViewing = v)}>
+                  <Icon name="edit" size={18} />
+                </button>
+                <button type="button" class="btn ghost icon" aria-label="Delete viewing: {what(v)}, {when(v)}" onclick={() => deleteViewing(v)}>
+                  <Icon name="trash" size={18} />
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
+      <section class="stack tight" aria-labelledby="review-h">
+        <div class="head">
+          <h2 id="review-h">Your review</h2>
+          {#if movie.review}
+            <button type="button" class="btn ghost small" onclick={() => (writing = 'review')}><Icon name="edit" size={16} /> Edit review</button>
+          {/if}
+        </div>
+        {#if !movie.review}
+          <p class="flat"><button type="button" class="btn" onclick={() => (writing = 'review')}><Icon name="edit" size={18} /> Write a review</button></p>
+        {:else if movie.reviewSpoiler && spoilersShown !== movie.id}
+          <p class="flat hidden-review">
+            <span class="small muted">This review has spoilers.</span>
+            <button type="button" class="btn small" onclick={() => (spoilersShown = movie!.id)}>Show review</button>
+          </p>
+        {:else}
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
+          <div class="prose">{@html renderMarkdown(movie.review)}</div>
+        {/if}
       </section>
-    {/if}
 
-    {#if links.length}
-      <section class="stack tight" aria-labelledby="links-h">
-        <h2 id="links-h">Elsewhere</h2>
-        <p class="flat row">
-          {#each links as l (l.label)}
-            <a class="btn small" href={l.href} target="_blank" rel="noopener noreferrer">{l.label} <Icon name="external" size={14} /></a>
-          {/each}
-        </p>
+      <section class="stack tight" aria-labelledby="notes-h">
+        <div class="head">
+          <h2 id="notes-h">Notes</h2>
+          <button type="button" class="btn ghost small" onclick={() => (writing = 'notes')}>
+            <Icon name={movie.notes ? 'edit' : 'plus'} size={16} />
+            {movie.notes ? 'Edit notes' : 'Add notes'}
+          </button>
+        </div>
+        {#if movie.notes}
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
+          <div class="prose">{@html renderMarkdown(movie.notes)}</div>
+        {:else}
+          <p class="flat small muted">Private notes, just for you: where you heard of it, what to look out for.</p>
+        {/if}
       </section>
-    {/if}
 
-    <div class="row manage">
-      <a class="btn" href="#/movie/{movie.id}/edit"><Icon name="edit" size={18} /> Edit details</a>
-      <button type="button" class="btn ghost danger" onclick={remove}><Icon name="trash" size={18} /> Delete movie</button>
-    </div>
-  </article>
+      {#if movie.overview}
+        <section class="stack tight" aria-labelledby="about-h">
+          <h2 id="about-h">About</h2>
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
+          <div class="prose">{@html renderMarkdown(movie.overview)}</div>
+          {#if movie.overviewSource === 'wikipedia' && wikipedia}
+            <p class="flat small muted">
+              From <a href={wikipedia} target="_blank" rel="noopener noreferrer">Wikipedia</a>, under
+              <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>
+            </p>
+          {/if}
+        </section>
+      {/if}
 
-  <TextDialog
-    open={writing !== null}
-    title={writing === 'notes' ? 'Notes' : 'Your review'}
-    label={writing === 'notes' ? 'Notes' : 'Review'}
-    value={(writing === 'notes' ? movie.notes : movie.review) ?? ''}
-    spoiler={writing === 'review' ? !!movie.reviewSpoiler : undefined}
-    onclose={() => (writing = null)}
-    onsave={(text, spoiler) => {
-      const kind = writing;
-      writing = null;
-      if (kind) void saveText(kind, text, spoiler);
-    }}
-  />
+      {#if movie.cast.length}
+        <section class="stack tight" aria-labelledby="cast-h">
+          <h2 id="cast-h">Cast</h2>
+          <ul class="people">
+            {#each movie.cast as c (c.personId)}
+              {@const p = person(c.personId)}
+              {#if p}
+                <li>
+                  <a class="person" href="#/person/{p.id}">
+                    <span class="name">{p.name}</span>
+                    {#if p.altNames[0]}<span class="small muted">{p.altNames[0]}</span>{/if}
+                    {#if c.character}<span class="small muted">as {c.character}</span>{/if}
+                  </a>
+                </li>
+              {/if}
+            {/each}
+          </ul>
+        </section>
+      {/if}
 
-  <ViewingDialog
-    open={editingViewing !== null}
-    mode="edit"
-    viewing={editingViewing ?? undefined}
-    runtime={movie.runtimeMinutes}
-    movieTitle={movie.title}
-    onclose={() => (editingViewing = null)}
-    onsave={(f) => {
-      const v = editingViewing;
-      editingViewing = null;
-      if (v) void saveViewing(v, f);
-    }}
-  />
+      {#if movie.directorIds.length || movie.writerIds.length}
+        <section class="stack tight" aria-labelledby="crew-h">
+          <h2 id="crew-h">Crew</h2>
+          <dl class="crew">
+            {#if peopleOf(movie.directorIds).length}<dt>Directed by</dt><dd>{@render names(movie.directorIds)}</dd>{/if}
+            {#if peopleOf(movie.writerIds).length}<dt>Written by</dt><dd>{@render names(movie.writerIds)}</dd>{/if}
+            {#if movie.languages.length}<dt>Languages</dt><dd>{movie.languages.map(languageName).join(', ')}</dd>{/if}
+          </dl>
+        </section>
+      {/if}
+
+      {#if collection && series}
+        <section class="stack tight" aria-labelledby="series-h">
+          <h2 id="series-h">Series</h2>
+          <p class="flat"><strong>{collection.name}</strong><br /><span class="small muted">{seriesLine}</span></p>
+          {#if series.previous || series.next}
+            <div class="neighbours">
+              {#each [{ m: series.previous, label: 'Previous' }, { m: series.next, label: 'Next' }] as n (n.label)}
+                {#if n.m}
+                  <a
+                    class="neighbour"
+                    class:next={n.label === 'Next'}
+                    href="#/movie/{n.m.id}"
+                    aria-label="{n.label}: {n.m.title}{n.m.year ? ` (${n.m.year})` : ''}"
+                  >
+                    <Poster movie={n.m} width={48} />
+                    <span class="ntext">
+                      <span class="small muted">{n.label}</span>
+                      <strong>{n.m.title}</strong>
+                      {#if n.m.year}<span class="small muted">{n.m.year}</span>{/if}
+                    </span>
+                  </a>
+                {/if}
+              {/each}
+            </div>
+          {/if}
+        </section>
+      {/if}
+
+      {#if links.length}
+        <section class="stack tight" aria-labelledby="links-h">
+          <h2 id="links-h">Elsewhere</h2>
+          <p class="flat row">
+            {#each links as l (l.label)}
+              <a class="btn small" href={l.href} target="_blank" rel="noopener noreferrer">{l.label} <Icon name="external" size={14} /></a>
+            {/each}
+          </p>
+        </section>
+      {/if}
+
+      <div class="row manage">
+        <a class="btn" href="#/movie/{movie.id}/edit"><Icon name="edit" size={18} /> Edit details</a>
+        <button type="button" class="btn ghost danger" onclick={remove}><Icon name="trash" size={18} /> Delete movie</button>
+      </div>
+    </article>
+
+    <TextDialog
+      open={writing !== null}
+      title={writing === 'notes' ? 'Notes' : 'Your review'}
+      label={writing === 'notes' ? 'Notes' : 'Review'}
+      value={(writing === 'notes' ? movie.notes : movie.review) ?? ''}
+      spoiler={writing === 'review' ? !!movie.reviewSpoiler : undefined}
+      onclose={() => (writing = null)}
+      onsave={(text, spoiler) => {
+        const kind = writing;
+        writing = null;
+        if (kind) void saveText(kind, text, spoiler);
+      }}
+    />
+
+    <ViewingDialog
+      open={editingViewing !== null}
+      mode="edit"
+      viewing={editingViewing ?? undefined}
+      runtime={movie.runtimeMinutes}
+      movieTitle={movie.title}
+      onclose={() => (editingViewing = null)}
+      onsave={(f) => {
+        const v = editingViewing;
+        editingViewing = null;
+        if (v) void saveViewing(v, f);
+      }}
+    />
+  </div>
 {/if}
 
 <style>
+  /* The poster's colour (lib/posterColour.ts gives light and dark versions; the theme picks). */
+  .movie-page {
+    --wash-top: var(--wash-top-l);
+    --wash-middle: var(--wash-middle-l);
+  }
+
+  .movie-page.tinted {
+    --accent: var(--poster-accent-l);
+    --accent-soft: var(--poster-accent-soft-l);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='light'])) .movie-page {
+      --wash-top: var(--wash-top-d);
+      --wash-middle: var(--wash-middle-d);
+    }
+
+    :global(:root:not([data-theme='light'])) .movie-page.tinted {
+      --accent: var(--poster-accent-d);
+      --accent-soft: var(--poster-accent-soft-d);
+    }
+  }
+
+  :global(:root[data-theme='dark']) .movie-page {
+    --wash-top: var(--wash-top-d);
+    --wash-middle: var(--wash-middle-d);
+  }
+
+  :global(:root[data-theme='dark']) .movie-page.tinted {
+    --accent: var(--poster-accent-d);
+    --accent-soft: var(--poster-accent-soft-d);
+  }
+
+  /* Behind everything, across the top of the window (the first screen), scrolling with the page.
+     Nothing around the page is positioned, so it spans the whole window; the side menu and the
+     strip behind the phone's clock keep their own colours over it. */
+  .wash {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100vh;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(to bottom, var(--wash-top) 0, var(--wash-middle) 55%, transparent 100%);
+    animation: wash-in 0.6s ease-out;
+  }
+
+  @keyframes wash-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wash {
+      animation: none;
+    }
+  }
+
   .page {
     max-width: 760px;
+  }
+
+  /* Previous and next in the series: one under the other on phones; side by side on wider
+     screens, with Next on the right even alone. */
+  .neighbours {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .neighbour {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.5rem;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  @media (min-width: 600px) {
+    .neighbours {
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .neighbour.next {
+      grid-column: 2;
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+  }
+
+  .neighbour :global(.poster) {
+    flex: none;
+  }
+
+  .ntext {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .ntext strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  @media (hover: hover) {
+    .neighbour:hover {
+      background: var(--surface-2);
+    }
   }
 
   .top {

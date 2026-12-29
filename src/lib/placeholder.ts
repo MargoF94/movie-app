@@ -1,5 +1,6 @@
 // A drawn poster for movies without a picture: the title and year on a muted colour picked from
 // the title, so a movie always gets the same one.
+import { hslToRgb, type Rgb } from './posterColour';
 
 /** A number from text (FNV-1a), the same every time. */
 export function hash(text: string): number {
@@ -16,9 +17,17 @@ export function hash(text: string): number {
  * (contrast stays above 7:1 at this lightness).
  */
 export function placeholderColour(title: string): string {
-  // Twelve clearly different hues, so a grid of drawn posters doesn't come out all one colour.
-  const hue = HUES[hash(title.trim().toLowerCase()) % HUES.length];
-  return `hsl(${hue} 24% 27%)`;
+  return `hsl(${placeholderHue(title)} 24% 27%)`;
+}
+
+/** The same colour as numbers (for the movie page's wash). */
+export function placeholderRgb(title: string): Rgb {
+  return hslToRgb(placeholderHue(title), 0.24, 0.27);
+}
+
+/** Twelve clearly different hues, so a grid of drawn posters doesn't come out all one colour. */
+function placeholderHue(title: string): number {
+  return HUES[hash(title.trim().toLowerCase()) % HUES.length];
 }
 
 const HUES = [0, 22, 40, 75, 115, 150, 175, 195, 215, 240, 270, 320];
