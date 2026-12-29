@@ -46,7 +46,11 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    you have and have watched; a series' page lists its movies in order, takes notes, and (for series on
    Wikidata) shows the rest of the series to add. A movie's series name opens it. **Genres**, **Tags**,
    **Countries**, **Languages** and **Decades** each list theirs with counts and open the Library filtered.
-13. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+13. **Diary:** a month calendar with a small poster on each day you watched something (Previous, Next and
+   Today; the arrow keys work too), or a list by month, newest first. Tap a day to see what you watched, edit
+   a viewing, or **Log a viewing on this day**: pick a movie from your library (the watchlist first), or
+   **Find a new movie** to add one watched that day. Weeks start on the day set in Settings.
+14. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.

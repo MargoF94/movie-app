@@ -27,6 +27,7 @@
     mode,
     finishing = false,
     viewing = undefined,
+    date: startDate = undefined,
     runtime = undefined,
     movieTitle,
     onsave,
@@ -39,6 +40,8 @@
     finishing?: boolean;
     /** The viewing edited, or the one in progress being finished (its details are filled in). */
     viewing?: Viewing;
+    /** The day it starts on when logging (a day chosen in the diary); today otherwise. */
+    date?: string;
     runtime?: number;
     movieTitle: string;
     onsave: (fields: ViewingEdit) => void;
@@ -78,7 +81,7 @@
   function fill() {
     const v = viewing;
     outcome = mode === 'stopped' ? 'stopped' : mode === 'watched' ? 'finished' : (v?.outcome ?? 'finished');
-    const date = mode === 'edit' ? v?.date : today();
+    const date = mode === 'edit' ? v?.date : (startDate ?? today());
     // A local first: reading `day` here would start this again at every choice.
     const start: Day = !date ? 'unknown' : date === today() ? 'today' : date === yesterday() ? 'yesterday' : 'other';
     day = start;

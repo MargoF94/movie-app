@@ -18,11 +18,12 @@
   import { addedMessage, findDuplicate, recordsFromDetails } from '../lib/adding';
   import { clipLink, isTmdbPage, titleFromPage } from '../lib/bookmarklet';
   import { countryName, STATUS_LABEL } from '../lib/constants';
+  import { isDay } from '../lib/diary';
   import { router } from '../lib/router.svelte';
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import { formatMinutes, nowIso, plural } from '../lib/util';
+  import { formatDate, formatMinutes, nowIso, plural, today } from '../lib/util';
   import type { StatusDetails } from '../lib/viewings';
   import { fetchMovie, LookupError, lookupLink, parseLink, searchMovies, type MovieDetails } from '../lib/wikidata';
 
@@ -90,6 +91,23 @@
     });
   });
 
+  // Opened from the diary (#/add?on=2026-12-20&q=…): Watched starts on that day, and what was
+  // typed in the diary's finder is searched for straight away.
+  const on = $derived.by(() => {
+    const d = router.route.query.get('on');
+    return isDay(d) && d <= today() ? d : undefined;
+  });
+  const typedInDiary = $derived(router.route.query.get('q')?.trim() ?? '');
+  $effect(() => {
+    const q = typedInDiary;
+    if (!q) return;
+    untrack(() => {
+      query = q;
+      void search();
+    });
+  });
+  const typeItIn = $derived(on ? `#/add/new?on=${on}` : '#/add/new');
+
   /** `e` is your own search; without it, the bookmark's (with the page's title, `pageTitle`). */
   async function search(e?: Event, pageTitle?: string) {
     e?.preventDefault();
@@ -105,10 +123,10 @@
     keep = {};
     chosen = null;
     details = null;
-    if (e && (fromPerson || fromClip)) {
+    if (e && (fromPerson || fromClip || typedInDiary)) {
       fromPerson = false;
       fromClip = false;
-      router.setQuery({ wd: undefined, title: undefined, year: undefined, url: undefined });
+      router.setQuery({ wd: undefined, title: undefined, year: undefined, url: undefined, q: undefined });
     }
     try {
       const ref = parseLink(q);
@@ -245,8 +263,15 @@
 
   <p class="small muted hint">
     Titles in any language work, with the year to narrow it (“Brother 1997”). Can’t find it?
-    <a href="#/add/new">Type it in</a>.
+    <a href={typeItIn}>Type it in</a>.
   </p>
+
+  {#if on}
+    <p class="card small note">
+      <Icon name="diary" size={18} />
+      <span>For your diary: find the movie, then choose <strong>Watched</strong>. It’s logged on {formatDate(on)}. <a href="#/diary?d={on}">Back to the diary</a></span>
+    </p>
+  {/if}
 
   {#if fromClip && sync.settled && !sync.config}
     <p class="card small note">
@@ -298,7 +323,7 @@
         <p class="flat error" role="alert">{detailsError}</p>
         <div class="row">
           <button type="button" class="btn" onclick={() => chosen && choose(chosen)}>Try again</button>
-          <a class="btn ghost" href="#/add/new">Type it in</a>
+          <a class="btn ghost" href={typeItIn}>Type it in</a>
         </div>
       {:else if details}
         {#if details.overview}
@@ -319,7 +344,7 @@
             <a class="btn primary" href="#/movie/{existing.id}">Open</a>
           </div>
         {:else}
-          <AddAs movieTitle={details.title} runtime={details.runtimeMinutes} disabled={saving} onadd={add} />
+          <AddAs movieTitle={details.title} runtime={details.runtimeMinutes} date={on} disabled={saving} onadd={add} />
         {/if}
       {/if}
     </section>

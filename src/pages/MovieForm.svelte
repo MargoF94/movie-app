@@ -11,7 +11,8 @@
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import { collator, newId, normalize, nowIso } from '../lib/util';
+  import { isDay } from '../lib/diary';
+  import { collator, newId, normalize, nowIso, today } from '../lib/util';
   import type { StatusDetails } from '../lib/viewings';
 
   // Typing a movie in (anything Wikidata doesn't have; works offline), or editing a movie's
@@ -20,6 +21,11 @@
 
   // svelte-ignore state_referenced_locally -- the page is remade for another movie ({#key} in App)
   const editing = !!movieId;
+  // Opened from the diary (#/add/new?on=2026-12-20): Watched starts on that day.
+  const on = $derived.by(() => {
+    const d = router.route.query.get('on');
+    return isDay(d) && d <= today() ? d : undefined;
+  });
   // Editing: wait for other devices' newer changes first, so they aren't overwritten.
   let ready = $state(!editing);
   let form = $state<MovieForm>(formFor(undefined, new Map()));
@@ -386,6 +392,7 @@
         runtime={Number(form.runtimeMinutes) || undefined}
         disabled={saving}
         check={validate}
+        date={on}
         onadd={(status, when) => void save(status, when)}
       />
       <div class="row"><button type="button" class="btn ghost" onclick={cancel}>Cancel</button></div>

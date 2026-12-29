@@ -17,7 +17,7 @@
   import { toasts } from '../lib/toast.svelte';
   import type { Viewing } from '../lib/types';
   import { formatDate, formatMinutes } from '../lib/util';
-  import { editViewing, isFinished, isStopped, isWatching, rewatchIds, sortViewings, type ViewingEdit } from '../lib/viewings';
+  import { editViewing, isFinished, isStopped, isWatching, rewatchIds, sortViewings, whereLine, type ViewingEdit } from '../lib/viewings';
 
   // A movie's page: its details, my rating, Log a viewing (one tap) and the status, every
   // viewing (edit, delete with Undo), my review and notes.
@@ -123,12 +123,6 @@
     return `${day}, ${isWatching(v) ? 'up to' : 'stopped at'} ${got} min`;
   }
 
-  /** “Cinema: Odeon · with Anna · IMAX”. */
-  function details(v: Viewing): string {
-    const name = v.place === 'cinema' ? v.venue : v.place === 'streaming' || v.place === 'tv' ? v.service : undefined;
-    const where = v.place ? `${PLACE_LABEL[v.place] ?? v.place}${name ? `: ${name}` : ''}` : '';
-    return [where, v.with ? `with ${v.with}` : '', v.format ?? ''].filter(Boolean).join(' · ');
-  }
 
   async function saveViewing(v: Viewing, e: ViewingEdit) {
     const undo = await library.saveViewing(editViewing(v, e));
@@ -269,7 +263,7 @@
                   <span>{what(v)}{rewatches.has(v.id) ? ' (rewatch)' : ''}</span>
                   <span class="small muted">{when(v)}</span>
                   {#if v.rating}<StarRating value={v.rating} size={14} />{/if}
-                  {#if details(v)}<span class="small">{details(v)}</span>{/if}
+                  {#if whereLine(v)}<span class="small">{whereLine(v)}</span>{/if}
                   {#if v.note}
                     <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by DOMPurify -->
                     <span class="small prose vnote">{@html renderMarkdown(v.note)}</span>

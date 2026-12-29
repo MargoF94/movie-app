@@ -6,9 +6,9 @@ private GitHub repository. No server, no account, no ads. Interface in English; 
 script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
-phase 3 (Logging), people pages and the TMDB bookmark, and phase 4 steps 1 (lists) and 2 (browsing), at
-https://margof94.github.io/movie-app/.
-Next: phase 4 step 3 (the diary), planned below.
+phase 3 (Logging), people pages and the TMDB bookmark, and phase 4 steps 1 (lists), 2 (browsing) and 3 (the
+diary), at https://margof94.github.io/movie-app/.
+Next: phase 4 step 4 (search), planned below.
 
 ---
 
@@ -404,6 +404,27 @@ as the Library's status tabs already have an All.
   from the library (a box to find it; the watchlist and recently added first), then the usual viewing sheet for
   that day; or **Find a new movie**, which opens Add and logs it on that day.
 - Viewings still in progress stay out until they end (as now).
+- **As built (Dec 29, 2026):**
+  - Pure logic, unit-tested, in `diary.ts`: days and months in UTC so no time zone moves them (`addDays`,
+    `addMonths`, `shiftMonth`, `monthGrid` for weeks starting Monday, Sunday or Saturday), `diaryEntries`
+    (finished and stopped viewings, rewatches marked as on the movie page), `entriesByDay`, `entriesByMonth`
+    (newest first, Day not known last), `firstEntries` (the list 100 at a time, cutting a month short but
+    counting all of it), `pickMovies` (watchlist first, newest on it first, then most recently added; titles,
+    original titles and readings in any script, or the year), `countText` ("6 watched · 1 didn’t finish")
+    and `loggedMessage`. The movie page's "Cinema: Odeon · with Anna · IMAX" is now `whereLine` (viewings.ts),
+    shared with the diary.
+  - The calendar is one Tab stop: the arrow keys move between days, Home and End to the ends of the week, Page
+    Up and Page Down by a month. A tap writes the day to the address at once; the keys write it after a pause
+    (Safari refuses pages that change their address too often). `#/diary` alone is today. On wide screens
+    the chosen day sits beside the month.
+  - A day's card lists its viewings (each opens the movie; Edit opens the viewing sheet, and a viewing moved to
+    another day is followed there) and **Log a viewing on this day** (not for days to come). The picker
+    (`PickMovie`) shows 50 at a time; **Find a new movie** opens `#/add?on=<day>&q=<what was typed>`: Add
+    searches for it, says the day in a note with "Back to the diary", and its Watched (also when typing a movie
+    in, `#/add/new?on=`) starts on that day. A search of your own drops `q` and keeps the day.
+  - The viewing sheet takes a `date` to start on (AddAs passes it on). Logging uses `setStatus(movie,
+    'watched', …)`, so a movie being watched is finished that day, and it leaves the watchlist; Undo as
+    everywhere. Deleting a viewing stays on the movie's page.
 
 **Step 4: search**
 - Search (top bar on phones, side menu on computers), as Reading Log's SearchPage: one box, results by kind:

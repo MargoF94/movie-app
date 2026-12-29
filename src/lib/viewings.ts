@@ -1,7 +1,7 @@
 // What's worked out from viewings rather than stored: a movie's status, which viewings are
 // rewatches, and how many minutes were watched. Changing a status (transition) works out which
 // viewings to add, change or remove, as Reading Log does with its read-throughs.
-import { STATUS_LABEL } from './constants';
+import { PLACE_LABEL, STATUS_LABEL } from './constants';
 import type { Movie, Place, Status, Viewing, ViewingOutcome } from './types';
 import { formatDate, newId } from './util';
 
@@ -306,4 +306,11 @@ export function statusLine(movie: Movie, viewings: Viewing[], status: Status): s
 /** The movies watched all the way through at least once. */
 export function watchedMovieIds(viewings: Viewing[]): Set<string> {
   return new Set(viewings.filter((v) => !v.deleted && isFinished(v)).map((v) => v.movieId));
+}
+
+/** Where and how, in a few words: "Cinema: Odeon · with Anna · IMAX". */
+export function whereLine(v: Viewing): string {
+  const name = v.place === 'cinema' ? v.venue?.trim() : v.place === 'streaming' || v.place === 'tv' ? v.service?.trim() : undefined;
+  const where = v.place ? `${PLACE_LABEL[v.place] ?? v.place}${name ? `: ${name}` : ''}` : '';
+  return [where, v.with?.trim() ? `with ${v.with.trim()}` : '', v.format?.trim() ?? ''].filter(Boolean).join(' · ');
 }

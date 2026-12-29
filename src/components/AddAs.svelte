@@ -11,10 +11,13 @@
     runtime = undefined,
     disabled = false,
     check = () => true,
+    date = undefined,
     onadd,
   }: {
     movieTitle: string;
     runtime?: number;
+    /** The day Watched starts on (a day chosen in the diary); today otherwise. */
+    date?: string;
     disabled?: boolean;
     check?: () => boolean;
     onadd: (status: 'want' | 'watching' | 'watched', details: StatusDetails) => void;
@@ -43,6 +46,7 @@
 <ViewingDialog
   open={asking}
   mode="watched"
+  {date}
   {runtime}
   {movieTitle}
   onclose={() => (asking = false)}

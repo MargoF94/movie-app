@@ -12,6 +12,7 @@
   import { BROWSE_KINDS } from './lib/browse';
   import Add from './pages/Add.svelte';
   import BrowseIndex from './pages/BrowseIndex.svelte';
+  import DiaryPage from './pages/DiaryPage.svelte';
   import Home from './pages/Home.svelte';
   import Library from './pages/Library.svelte';
   import ListPage from './pages/ListPage.svelte';
@@ -152,7 +153,7 @@
     {:else if browseKind}
       {#key browseKind}<BrowseIndex kind={browseKind} />{/key}
     {:else if seg[0] === 'diary'}
-      <ComingSoon title="Diary" icon="diary" text="A calendar of what you watched, with a small poster on each day, and a list by month." />
+      <DiaryPage />
     {:else if seg[0] === 'stats'}
       <ComingSoon title="Stats" icon="chart" text="Movies and hours watched for any period, your ratings, top directors and actors, and your yearly goal." />
     {:else if seg[0] === 'search'}
