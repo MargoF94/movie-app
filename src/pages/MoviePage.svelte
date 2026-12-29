@@ -16,7 +16,7 @@
   import { library } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Viewing } from '../lib/types';
-  import { formatDate, formatMinutes } from '../lib/util';
+  import { formatDate, formatMinutes, nowIso } from '../lib/util';
   import { editViewing, isFinished, isStopped, isWatching, rewatchIds, sortViewings, whereLine, type ViewingEdit } from '../lib/viewings';
 
   // A movie's page: its details, my rating, Log a viewing (one tap) and the status, every
@@ -164,6 +164,14 @@
     toasts.show(on ? 'Added to your favourites.' : 'Taken off your favourites.', 'info', undefined, { label: 'Undo', run: () => void undo() });
   }
 
+  /** Pinned movies sit at the top of Home, the newest pin first, until unpinned. */
+  async function togglePin() {
+    if (!movie) return;
+    const pin = !movie.pinnedAt;
+    const undo = await library.updateMovie(movie, { pinnedAt: pin ? nowIso() : undefined });
+    toasts.show(pin ? 'Pinned to the top of Home.' : 'Unpinned from Home.', 'info', undefined, { label: 'Undo', run: () => void undo() });
+  }
+
   let writing = $state<null | 'review' | 'notes'>(null);
   // A review with spoilers stays hidden until asked for, on every movie opened.
   let spoilersShown = $state<string | null>(null);
@@ -228,6 +236,17 @@
         <div class="rate-row">
           <StarRating value={movie.rating} size={32} label="Your rating" onchange={rate} />
           {#if movie.rating}<span class="small muted" aria-hidden="true">{ratingText(movie.rating)}</span>{/if}
+          <button
+            type="button"
+            class="btn icon ghost pin"
+            class:on={!!movie.pinnedAt}
+            aria-pressed={!!movie.pinnedAt}
+            aria-label="Pin to Home"
+            title={movie.pinnedAt ? 'Pinned to the top of Home' : 'Pin to the top of Home'}
+            onclick={togglePin}
+          >
+            <Icon name="pin" size={24} filled={!!movie.pinnedAt} />
+          </button>
           <button
             type="button"
             class="btn icon ghost fav"
@@ -634,9 +653,17 @@
     gap: 0.75rem;
   }
 
-  .fav {
+  .pin {
     margin-left: auto;
     color: var(--text-2);
+  }
+
+  .fav {
+    color: var(--text-2);
+  }
+
+  .pin.on {
+    color: var(--accent);
   }
 
   .head {

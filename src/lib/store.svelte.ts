@@ -48,6 +48,8 @@ class Library {
   });
 
   /** Every movie's status, worked out from its viewings and the watchlist. */
+  /** Pinned to the top of Home, the most recently pinned first. */
+  pinned = $derived(this.movies.filter((m) => m.pinnedAt).sort((a, b) => b.pinnedAt!.localeCompare(a.pinnedAt!) || a.id.localeCompare(b.id)));
   statusById = $derived(new Map(this.movies.map((m) => [m.id, movieStatus(m, this.viewingsByMovie.get(m.id) ?? [])])));
 
   peopleById = $derived(new Map(this.data.people.filter((p) => !p.deleted).map((p) => [p.id, p])));

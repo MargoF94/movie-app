@@ -56,6 +56,30 @@ export function watchErrors(page: Page) {
   return errors;
 }
 
+/**
+ * A record as the device's database has it now. A change shows on screen a moment before it's saved
+ * there, so a check that reloads straight after a change waits for this first (a person can't be that
+ * quick; a reload in between would lose the change).
+ */
+export function stored(page: Page, table: string, id: string) {
+  return page.evaluate(
+    ([table, id]) =>
+      new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
+        const open = indexedDB.open('movie-app');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const get = open.result.transaction(table).objectStore(table).get(id);
+          get.onerror = () => reject(get.error);
+          get.onsuccess = () => {
+            resolve(get.result);
+            open.result.close();
+          };
+        };
+      }),
+    [table, id] as const,
+  );
+}
+
 /** Visible controls smaller than 44 px to tap (text links inside sentences are fine). */
 export async function smallTargets(page: Page) {
   return page.evaluate(() =>

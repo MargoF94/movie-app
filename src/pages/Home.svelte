@@ -1,30 +1,44 @@
 <script lang="ts">
   import GoalCard from '../components/GoalCard.svelte';
+  import HomeCustomize from '../components/HomeCustomize.svelte';
   import Icon from '../components/Icon.svelte';
   import Poster from '../components/Poster.svelte';
+  import { didntFinish, homeLayout, stoppedLine, watchedLately, watchlistPicks, type HomeSectionId } from '../lib/home';
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
-  import { watchedLately } from '../lib/home';
   import type { Movie, Status, Viewing } from '../lib/types';
   import { formatDate, plural, today } from '../lib/util';
   import { activeViewing } from '../lib/viewings';
 
-  // Home: getting set up, what I'm watching, this year's goal, what I watched in the last 12 months
-  // (newest first) and what's in the library. Its other sections (watchlist picks, pinned movies) come later.
+  // Home: getting set up (until sync is on), then its sections in the order chosen in Customize, some
+  // maybe hidden: Pinned, Currently watching, this year's goal, Watched in the last 12 months, Didn't
+  // finish, From your watchlist, Recently added, Your library. A section only shows when there's
+  // something in it; the goal shows a button to set one.
+  const now = today();
+  const layout = $derived(homeLayout(library.settings.homeSections));
+  const shows = (id: HomeSectionId) => layout.some((s) => s.id === id && !s.hidden);
+
   const count = (st: Status) => library.movies.filter((m) => library.status(m.id) === st).length;
   const recent = $derived(library.movies.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6));
+  // Pinned movies have their own section, so they aren't repeated in Currently watching or the
+  // watchlist picks (unless Pinned is hidden).
+  const pinned = $derived(shows('pinned') ? library.pinned : []);
+  const pinnedIds = $derived(new Set(pinned.map((m) => m.id)));
   const watching = $derived(
     library.movies
-      .filter((m) => library.status(m.id) === 'watching')
+      .filter((m) => library.status(m.id) === 'watching' && !pinnedIds.has(m.id))
       .map((m) => ({ movie: m, viewing: activeViewing(library.viewingsOf(m.id))! }))
       .sort((a, b) => b.viewing.createdAt.localeCompare(a.viewing.createdAt)),
   );
   // Watched in the last 12 months: each movie once, on its latest viewing. The newest 12 first, the
   // rest with Show all, so Home stays short after a busy year.
   const FIRST = 12;
-  const lately = $derived(watchedLately(library.viewings, (id) => library.moviesById.get(id), today()));
+  const lately = $derived(watchedLately(library.viewings, (id) => library.moviesById.get(id), now));
   let showAll = $state(false);
   const latelyShown = $derived(showAll ? lately : lately.slice(0, FIRST));
+  const stopped = $derived(didntFinish(library.movies, (id) => library.viewingsOf(id), (id) => library.status(id)));
+  // Six from the watchlist: a new set each day.
+  const picks = $derived(watchlistPicks(library.movies, (m) => library.status(m.id) === 'want' && !pinnedIds.has(m.id), now));
 
   /** “Since Dec 20, 2026, up to 40 of 108 min”. */
   function progress(m: Movie, v: Viewing): string {
@@ -32,14 +46,40 @@
     if (v.stoppedAtMinutes === undefined) return since;
     return `${since}, up to ${v.stoppedAtMinutes}${m.runtimeMinutes ? ` of ${m.runtimeMinutes}` : ''} min`;
   }
+  /** Under a pinned poster: what it is to me now. */
+  const PINNED_NOTE: Record<Status, string> = { want: 'On watchlist', watching: 'Watching', watched: 'Watched', stopped: 'Didn’t finish', none: '' };
   const COUNTS: { status: Status; label: string; href: string }[] = [
     { status: 'watched', label: 'watched', href: '#/library?show=watched' },
     { status: 'watching', label: 'currently watching', href: '#/library?show=watching' },
     { status: 'want', label: 'want to watch', href: '#/library?show=want' },
   ];
+
+  // Customize: Home is one setting shared by every device, so just after opening the app it waits
+  // for the first sync, as other edits do.
+  let customizing = $state(false);
+  let preparing = $state(false);
+  async function customize() {
+    if (!sync.settled) {
+      preparing = true;
+      try {
+        await sync.fresh();
+      } finally {
+        preparing = false;
+      }
+    }
+    customizing = true;
+  }
 </script>
 
-<h1>Movie Log</h1>
+<div class="row page-head">
+  <h1>Movie Log</h1>
+  {#if library.movies.length}
+    <button type="button" class="btn ghost small" onclick={customize} disabled={preparing} aria-label={preparing ? undefined : 'Customize Home'}>
+      <Icon name="sliders" size={18} />
+      {preparing ? 'Getting the latest…' : 'Customize'}
+    </button>
+  {/if}
+</div>
 
 <div class="stack page">
   {#if !sync.config}
@@ -52,85 +92,150 @@
     </a>
   {/if}
 
-  {#if watching.length}
-    <section class="stack tight" aria-labelledby="watching-h">
-      <div class="row">
-        <h2 id="watching-h">Currently watching</h2>
-        <a class="small more" href="#/library?show=watching">See all</a>
-      </div>
-      <ul class="watching">
-        {#each watching.slice(0, 4) as { movie: m, viewing: v } (m.id)}
-          <li>
-            <a href="#/movie/{m.id}">
-              <Poster movie={m} width="64px" />
-              <span class="what">
-                <span class="name">{m.title}</span>
-                <span class="small muted">{progress(m, v)}</span>
-              </span>
-            </a>
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
-
   {#if library.movies.length}
-    <GoalCard year={+today().slice(0, 4)} />
-  {/if}
-
-  {#if lately.length}
-    <section class="stack tight" aria-labelledby="lately-h">
-      <div class="row">
-        <h2 id="lately-h">Watched in the last 12 months</h2>
-        <span class="small muted more">{plural(lately.length, 'movie')}</span>
-      </div>
-      <ul class="recent lately">
-        {#each latelyShown as w (w.movie.id)}
-          <li>
-            <a href="#/movie/{w.movie.id}">
-              <Poster movie={w.movie} width="100%" />
-              <span class="small title">{w.movie.title}</span>
-              <span class="small muted when">{formatDate(w.date)}</span>
-            </a>
-          </li>
-        {/each}
-      </ul>
-      {#if lately.length > FIRST}
-        <p class="flat">
-          <button type="button" class="btn small" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
-            {showAll ? 'Show fewer' : `Show all ${lately.length}`}
-          </button>
-        </p>
+    {#each layout as section (section.id)}
+      {#if section.hidden}
+        <!-- hidden in Customize -->
+      {:else if section.id === 'pinned'}
+        {#if pinned.length}
+          <section class="stack tight" aria-labelledby="pinned-h">
+            <div class="row">
+              <h2 id="pinned-h" class="with-icon"><Icon name="pin" size={18} filled />Pinned</h2>
+            </div>
+            <ul class="recent pinned">
+              {#each pinned as m (m.id)}
+                <li>
+                  <a href="#/movie/{m.id}">
+                    <Poster movie={m} width="100%" />
+                    <span class="small title">{m.title}</span>
+                    {#if PINNED_NOTE[library.status(m.id)]}<span class="small muted when">{PINNED_NOTE[library.status(m.id)]}</span>{/if}
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {:else if section.id === 'watching'}
+        {#if watching.length}
+          <section class="stack tight" aria-labelledby="watching-h">
+            <div class="row">
+              <h2 id="watching-h">Currently watching</h2>
+              <a class="small more" href="#/library?show=watching">See all</a>
+            </div>
+            <ul class="watching">
+              {#each watching.slice(0, 4) as { movie: m, viewing: v } (m.id)}
+                <li>
+                  <a href="#/movie/{m.id}">
+                    <Poster movie={m} width="64px" />
+                    <span class="what">
+                      <span class="name">{m.title}</span>
+                      <span class="small muted">{progress(m, v)}</span>
+                    </span>
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {:else if section.id === 'goal'}
+        <GoalCard year={+now.slice(0, 4)} />
+      {:else if section.id === 'lately'}
+        {#if lately.length}
+          <section class="stack tight" aria-labelledby="lately-h">
+            <div class="row">
+              <h2 id="lately-h">Watched in the last 12 months</h2>
+              <span class="small muted more">{plural(lately.length, 'movie')}</span>
+            </div>
+            <ul class="recent lately">
+              {#each latelyShown as w (w.movie.id)}
+                <li>
+                  <a href="#/movie/{w.movie.id}">
+                    <Poster movie={w.movie} width="100%" />
+                    <span class="small title">{w.movie.title}</span>
+                    <span class="small muted when">{formatDate(w.date)}</span>
+                  </a>
+                </li>
+              {/each}
+            </ul>
+            {#if lately.length > FIRST}
+              <p class="flat">
+                <button type="button" class="btn small" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
+                  {showAll ? 'Show fewer' : `Show all ${lately.length}`}
+                </button>
+              </p>
+            {/if}
+          </section>
+        {/if}
+      {:else if section.id === 'stopped'}
+        {#if stopped.length}
+          <section class="stack tight" aria-labelledby="stopped-h">
+            <div class="row">
+              <h2 id="stopped-h">Didn’t finish</h2>
+              <a class="small more" href="#/library?show=stopped">See all</a>
+            </div>
+            <ul class="watching">
+              {#each stopped.slice(0, 4) as { movie: m, viewing: v } (m.id)}
+                <li>
+                  <a href="#/movie/{m.id}">
+                    <Poster movie={m} width="64px" />
+                    <span class="what">
+                      <span class="name">{m.title}</span>
+                      <span class="small muted">{stoppedLine(m, v)}</span>
+                    </span>
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {:else if section.id === 'watchlist'}
+        {#if picks.length}
+          <section class="stack tight" aria-labelledby="picks-h">
+            <div class="row">
+              <h2 id="picks-h">From your watchlist</h2>
+              <a class="small more" href="#/library?show=want">See all</a>
+            </div>
+            <ul class="recent">
+              {#each picks as m (m.id)}
+                <li>
+                  <a href="#/movie/{m.id}">
+                    <Poster movie={m} width="100%" />
+                    <span class="small title">{m.title}</span>
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {:else if section.id === 'recent'}
+        <section class="stack tight" aria-labelledby="recent-h">
+          <div class="row">
+            <h2 id="recent-h">Recently added</h2>
+            <a class="small more" href="#/library">See all</a>
+          </div>
+          <ul class="recent">
+            {#each recent as m (m.id)}
+              <li>
+                <a href="#/movie/{m.id}">
+                  <Poster movie={m} width="100%" />
+                  <span class="small title">{m.title}</span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {:else if section.id === 'library'}
+        <section class="card" aria-labelledby="lib-h">
+          <h2 id="lib-h">Your library</h2>
+          <ul class="counts">
+            <li><a href="#/library"><strong>{library.movies.length}</strong> {library.movies.length === 1 ? 'movie' : 'movies'}</a></li>
+            {#each COUNTS as c (c.status)}
+              <li><a href={c.href}><strong>{count(c.status)}</strong> {c.label}</a></li>
+            {/each}
+          </ul>
+        </section>
       {/if}
-    </section>
-  {/if}
-
-  {#if library.movies.length}
-    <section class="stack tight" aria-labelledby="recent-h">
-      <div class="row">
-        <h2 id="recent-h">Recently added</h2>
-        <a class="small more" href="#/library">See all</a>
-      </div>
-      <ul class="recent">
-        {#each recent as m (m.id)}
-          <li>
-            <a href="#/movie/{m.id}">
-              <Poster movie={m} width="100%" />
-              <span class="small title">{m.title}</span>
-            </a>
-          </li>
-        {/each}
-      </ul>
-    </section>
-    <section class="card" aria-labelledby="lib-h">
-      <h2 id="lib-h">Your library</h2>
-      <ul class="counts">
-        <li><a href="#/library"><strong>{library.movies.length}</strong> {library.movies.length === 1 ? 'movie' : 'movies'}</a></li>
-        {#each COUNTS as c (c.status)}
-          <li><a href={c.href}><strong>{count(c.status)}</strong> {c.label}</a></li>
-        {/each}
-      </ul>
-    </section>
+    {/each}
   {:else}
     <div class="card empty">
       <p><Icon name="film" size={32} /></p>
@@ -141,9 +246,30 @@
   <p class="small muted">{plural(library.movies.length, 'movie')} saved on this device.</p>
 </div>
 
+<HomeCustomize open={customizing} onclose={() => (customizing = false)} />
+
 <style>
+  .page-head {
+    justify-content: space-between;
+    max-width: 760px;
+  }
+
+  .page-head h1 {
+    margin-bottom: 0;
+  }
+
   .page {
     max-width: 760px;
+  }
+
+  .with-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .with-icon :global(svg) {
+    color: var(--accent);
   }
 
   .setup {

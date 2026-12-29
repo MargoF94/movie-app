@@ -3,7 +3,7 @@
 // test itself, so nothing real is contacted and no real token is used.
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { dark, fakeGitHub, importSample, phone, SAMPLE, smallTargets, watchErrors } from './helpers';
+import { dark, fakeGitHub, importSample, phone, SAMPLE, smallTargets, stored, watchErrors } from './helpers';
 
 test('opens without errors, and every tab and menu item works', async ({ page }, info) => {
   const errors = watchErrors(page);
@@ -88,6 +88,7 @@ test('the theme chosen in Settings applies at once and after reopening', async (
   await expect(page.locator('html')).toHaveAttribute('data-theme', other);
   const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(await bg()).toBe(other === 'dark' ? 'rgb(18, 17, 20)' : 'rgb(235, 233, 237)');
+  await expect.poll(async () => (await stored(page, 'settings', 'settings'))?.theme).toBe(other);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', other);
   await expect(page.getByLabel('Theme')).toHaveValue(other);

@@ -18,8 +18,12 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    Add it as **Watched** (it asks which day), **Currently watching** or **Want to watch**.
    **Settings → Add from TMDB** has a bookmark that opens this for the movie page you're on (TMDB, IMDb,
    Letterboxd or Wikipedia): drag it to the bookmarks bar on a computer, or copy it into Safari on iPhone.
-5. **Home** shows what you're watching, the movies you watched in the last 12 months (newest first; **Show
-   all** when there are more than 12), what you added lately, and what's in your library.
+5. **Home** shows your pinned movies, what you're watching, this year's goal, the movies you watched in the
+   last 12 months (newest first; **Show all** when there are more than 12), the ones you didn't finish (with
+   how far you got), six picks from your watchlist (a new set each day), what you added lately, and what's in
+   your library. **Pin** a movie with the pin button beside the heart on its page; it stays until you take it
+   off. **Customize** chooses which sections show and in what order, the same on all your devices; **Reset to
+   usual** puts it back, with Undo.
 6. **Statuses:** on a movie's page, the status button changes it: Want to watch, Currently watching, Watched,
    Didn't finish (with how far you got), or Watched it again. Every viewing is listed there to edit or delete,
    and the Library has a tab for each status.

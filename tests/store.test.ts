@@ -337,3 +337,20 @@ describe('goals', () => {
     expect(library.data.goals.filter((g) => !g.deleted).map((g) => g.id).sort()).toEqual(['goal-2026', 'other']);
   });
 });
+
+describe('pinned', () => {
+  it('lists pinned movies, the newest pin first; unpinning has an Undo', async () => {
+    await library.put('movies', [
+      movie('a', { pinnedAt: '2026-12-01T10:00:00.000Z' }),
+      movie('b', { pinnedAt: '2026-12-20T10:00:00.000Z' }),
+      movie('c'),
+      movie('d', { pinnedAt: '2026-12-25T10:00:00.000Z', deleted: true }),
+    ]);
+    expect(library.pinned.map((m) => m.id)).toEqual(['b', 'a']);
+    const undo = await library.updateMovie(library.movie('b')!, { pinnedAt: undefined });
+    expect(library.pinned.map((m) => m.id)).toEqual(['a']);
+    expect('pinnedAt' in library.movie('b')!).toBe(false);
+    await undo();
+    expect(library.pinned.map((m) => m.id)).toEqual(['b', 'a']);
+  });
+});

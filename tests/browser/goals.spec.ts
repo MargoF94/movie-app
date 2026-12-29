@@ -3,7 +3,7 @@
 // to Dec 29, 2026, when an even pace would be at 49.7 of 50.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fakeGitHub, importSample, SAMPLE, smallTargets, toast, watchErrors } from './helpers';
+import { fakeGitHub, importSample, SAMPLE, smallTargets, stored, toast, watchErrors } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-29T12:00:00Z'));
@@ -71,6 +71,12 @@ test('Stats and Home show this year’s goal and the pace; Edit changes it, with
   // Undo puts back 50 movies, and no hours.
   await toast(page, 'Saved the 2026 goal.').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => meters(goal)).toEqual(['Movies: 5 of 50 · 45 movies behind pace']);
+  await expect
+    .poll(async () => {
+      const saved = await stored(page, 'goals', 'goal-2026');
+      return [saved?.movies, saved?.hours];
+    })
+    .toEqual([50, undefined]);
 
   // Home shows the same goal, before the movies of the last 12 months.
   await page.goto('./');

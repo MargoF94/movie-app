@@ -7,9 +7,9 @@ script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
 phase 3 (Logging), people pages and the TMDB bookmark, phase 4 (Organising: lists, browsing, the diary and
-search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), and phase 5 steps 1
-(Stats) and 2 (the yearly goal), at https://margof94.github.io/movie-app/.
-Next: phase 5 step 3 (Home I choose), planned below.
+search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), and phase 5 (Stats, the
+yearly goal, a Home I choose), at https://margof94.github.io/movie-app/.
+Next: phase 6 (imports from Letterboxd and IMDb).
 
 ---
 
@@ -548,6 +548,26 @@ What counts, the same on Stats, for the goal and on Home:
 - Order to start with: Pinned, Currently watching, This year's goal, Watched in the last 12 months, Didn't
   finish, From your watchlist, Recently added, Your library. The card about setting up sync stays on top
   until sync is on.
+- **As built (Dec 29, 2026):**
+  - `home.ts` is pure: `HOME_SECTIONS` (id, label, about), `homeLayout` (Reading Log's: the saved order, with
+    sections the saved list doesn't name put back after the nearest one before them by default; repeats and
+    sections it doesn't know left out), `moveSection`, `showSection`, `isDefaultHome`, and `savedLayout`, which
+    turns a layout back into what is saved while keeping sections a newer app version added (after the
+    section they followed) and any other fields of an entry. Also `didntFinish` (movies whose status is
+    Didn't finish, newest first, with their latest stopped viewing), `stoppedLine` ("Stopped Aug 2, 2026, at
+    40 of 95 min"), and `watchlistPicks` (six from the watchlist, in an order mixed from the day and the
+    movie's id: the same all day, on every device, and a new set tomorrow; a short watchlist is shown whole).
+  - Pins: `pinnedAt` on the movie (synced), set and cleared by the pin button beside the heart on the movie's
+    page ("Pinned to the top of Home.", with Undo). `library.pinned` lists them newest first. A pin stays
+    until taken off by hand (Reading Log unpins a book when it's finished; a favourite movie would lose its
+    pin on a rewatch). Under a pinned poster: On watchlist, Watching, Watched or Didn't finish. While Pinned
+    is shown, pinned movies aren't repeated in Currently watching or the watchlist picks.
+  - Customize (`HomeCustomize`, beside the page's title once the library has movies): Reading Log's sheet, a
+    tick and up and down buttons per section, saved at once in the synced settings (`homeSections`); the
+    keyboard stays on the section that moves. Reset to usual closes the sheet (messages sit under an open
+    sheet, so its Undo can be tapped) and says so, with Undo. Just after opening the app it waits for the first
+    sync, so it can't overwrite a newer choice made on another device.
+  - The goal section shows its card even with no goal yet (a button to set one); it can be hidden.
 
 ## 6. Not possible / changed
 
