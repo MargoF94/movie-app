@@ -22,6 +22,7 @@
   import PeoplePage from './pages/PeoplePage.svelte';
   import PersonPage from './pages/PersonPage.svelte';
   import SeriesIndex from './pages/SeriesIndex.svelte';
+  import SearchPage from './pages/SearchPage.svelte';
   import SeriesPage from './pages/SeriesPage.svelte';
   import Settings from './pages/Settings.svelte';
 
@@ -157,7 +158,7 @@
     {:else if seg[0] === 'stats'}
       <ComingSoon title="Stats" icon="chart" text="Movies and hours watched for any period, your ratings, top directors and actors, and your yearly goal." />
     {:else if seg[0] === 'search'}
-      <ComingSoon title="Search" icon="search" text="Titles in every script, people, tags, notes and reviews." />
+      <SearchPage />
     {:else}
       <h1>Page not found</h1>
       <p><a href="#/">Go to Home</a></p>

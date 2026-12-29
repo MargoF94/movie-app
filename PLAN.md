@@ -6,10 +6,10 @@ private GitHub repository. No server, no account, no ads. Interface in English; 
 script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
-phase 3 (Logging), people pages and the TMDB bookmark, and phase 4 steps 1 (lists), 2 (browsing) and 3 (the
-diary), and on Home the movies watched in the last 12 months (asked for Dec 29, 2026), at
+phase 3 (Logging), people pages and the TMDB bookmark, phase 4 (Organising: lists, browsing, the diary and
+search), and on Home the movies watched in the last 12 months (asked for Dec 29, 2026), at
 https://margof94.github.io/movie-app/.
-Next: phase 4 step 4 (search), planned below.
+Next: phase 5 (Stats, goals, Home), to plan first.
 
 ---
 
@@ -437,6 +437,28 @@ as the Library's status tabs already have an All.
   movies (title, original title, romanisation, in any script), people (names in every script), series, lists,
   genres and tags; then movies whose review, notes or a viewing's note has the words, shown in context.
   Capitals and accents don't matter (е and ё count as one). It searches the device only, so it works offline.
+- As built (Dec 29, 2026): `search.ts` (pure, unit-tested) and `SearchPage` at `#/search`.
+  - Matching folds both sides the same way: capitals, accents on Latin and Greek letters (é is e; й stays й,
+    since it's its own letter in Russian), ё/е, katakana/hiragana, full-width letters, curly or straight quotes
+    and dashes, and runs of spaces. Japanese, Russian and English titles and names are all found.
+  - Results by kind, each linking to its page: Movies (title, then original title and its Latin letters, with
+    year, director and status), People (any of their names; roles and count), Series ("2 of 3 in your
+    library"), Lists, Genres and tags (each opens the Library filtered by it), then Reviews and notes: your
+    review and notes, viewings' notes ("Viewing on Nov 29, 2026"), notes on people and series, lists'
+    descriptions and the notes in them. Notes show the words around the match, with Markdown's marks removed;
+    newest changes first.
+  - Best matches first: the whole title, then its start, then a word's start, then anywhere.
+  - Spoilers: words in `||spoilers||` or in a review marked as having spoilers are found, but the result only
+    says "Found in a spoiler, so it stays hidden here"; other spoilers near a match show as "(spoiler)".
+  - A row of buttons (All, Movies 2, Series 1…) shows one kind; it's kept in the address (`?in=`). Long
+    results come 50 at a time per kind, with Show more.
+  - What's typed is kept in the address (`?q=`) after a half-second pause, and straight away when a result is
+    opened, so Back shows the same results. The box takes the focus when Search opens empty; on a phone the
+    Search key puts the keyboard away. Screen readers hear the number of results once typing pauses.
+  - Nothing found: "Look for it to add it" opens Add searching for the same words (Add needs the internet;
+    Search never goes online).
+  - Quick with a big library: about 0.1 s to prepare 2,000 movies and 6,000 viewings with notes, and a few
+    milliseconds a search.
 
 ## 6. Not possible / changed
 

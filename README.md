@@ -52,7 +52,11 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    Today; the arrow keys work too), or a list by month, newest first. Tap a day to see what you watched, edit
    a viewing, or **Log a viewing on this day**: pick a movie from your library (the watchlist first), or
    **Find a new movie** to add one watched that day. Weeks start on the day set in Settings.
-15. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+15. **Search** (top bar on phones, side menu on computers): one box finds titles in any language and script,
+   people by any of their names, series, lists, genres and tags, and the words in your reviews and notes.
+   Capitals and accents don't matter; words in spoilers are found but stay hidden. It works offline. When
+   nothing matches, **Look for it to add it** looks the movie up online.
+16. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.
