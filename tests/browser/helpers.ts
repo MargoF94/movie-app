@@ -111,7 +111,7 @@ export async function fakeWiki(page: Routable, f: FakeWiki | 'busy') {
     if (url.hostname === 'localhost') return;
     seen.requests.push(r.url());
     if (r.headers()['authorization'] || r.headers()['cookie']) seen.withCredentials.push(r.url());
-    if (!['www.wikidata.org', 'en.wikipedia.org', 'upload.wikimedia.org'].includes(url.hostname)) seen.elsewhere.push(r.url());
+    if (!['www.wikidata.org', 'en.wikipedia.org', 'upload.wikimedia.org', 'api.tvmaze.com'].includes(url.hostname)) seen.elsewhere.push(r.url());
   });
   const cors = { 'access-control-allow-origin': '*' };
   for (const host of ['www.wikidata.org', 'en.wikipedia.org']) {
@@ -125,6 +125,14 @@ export async function fakeWiki(page: Routable, f: FakeWiki | 'busy') {
   await page.route('https://upload.wikimedia.org/**', (route) =>
     route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: cors, body: POSTER_SVG }),
   );
+  // TVmaze: episode lists for TV shows. What a test doesn't give is "not found".
+  await page.route('https://api.tvmaze.com/**', (route) => {
+    if (f === 'busy') return route.fulfill({ status: 429, headers: cors, body: 'Too many requests' });
+    const url = new URL(route.request().url());
+    const body = f.tvmaze?.[decodeURIComponent(url.pathname + url.search)];
+    if (body === undefined) return route.fulfill({ status: 404, contentType: 'application/json', headers: cors, body: 'null' });
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  });
   return seen;
 }
 

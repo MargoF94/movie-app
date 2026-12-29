@@ -8,10 +8,10 @@ script (English, Japanese, Russian…).
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
 phase 3 (Logging), people pages and the TMDB bookmark, phase 4 (Organising: lists, browsing, the diary and
 search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), phase 5 (Stats, the
-yearly goal, a Home I choose) and step 1 of phase 6 (TV shows in the library), at
-https://margof94.github.io/movie-app/.
-Next: phase 6 step 2, seasons and episodes (its episode source still to be chosen), then step 3, then phase 7,
-the imports from Letterboxd and IMDb; all planned below.
+yearly goal, a Home I choose) and steps 1 and 2 of phase 6 (TV shows in the library; seasons and episodes,
+from TVmaze), at https://margof94.github.io/movie-app/.
+Next: phase 6 step 3, TV across the app (diary, Stats, Home, people), then phase 7, the imports from
+Letterboxd and IMDb; both planned below.
 
 ---
 
@@ -96,7 +96,8 @@ by id. Every record has `id`, `createdAt`, `updatedAt` and, once deleted, `delet
 - A stopped viewing counts only the minutes watched; runtime is what hours-watched use. A viewing still in
   progress counts the minutes watched so far; the diary and stats leave it out until it's finished or stopped.
 - `outcome` is added in schema 3. Viewings saved before it are stopped when they have `stoppedAtMinutes`.
-- TV shows (schema 4) are records in `movies` with `kind: 'show'`; see phase 6.
+- TV shows (schema 4) are records in `movies` with `kind: 'show'`; a show's episodes watched (schema 5) are
+  viewings with `season` and `episode`; see phase 6.
 
 ### Statuses (Dec 22, 2026)
 
@@ -574,7 +575,7 @@ What counts, the same on Stats, for the goal and on Home:
     sync, so it can't overwrite a newer choice made on another device.
   - The goal section shows its card even with no goal yet (a button to set one); it can be hidden.
 
-### Phase 6: TV shows (plan, Dec 29, 2026; step 1 built Dec 29, 2026)
+### Phase 6: TV shows (plan, Dec 29, 2026; steps 1 and 2 built Dec 29, 2026)
 
 Asked for before the imports, so the IMDb import can bring in rated TV shows instead of skipping them. In
 three steps, each published on its own.
@@ -633,6 +634,28 @@ three steps, each published on its own.
   show itself (so the same people link movies and shows), TVmaze for seasons and episodes, found by the
   show's IMDb id. The episode list is kept on the device for offline use, not in `library.json`; only the
   number of episodes in each season is saved with the show.
+- **Chosen (Dec 29, 2026): TVmaze.** As built (Dec 29, 2026):
+  - Data (schema 5): an episode watched is a viewing with `season` and `episode`; a show keeps `tvmazeId`
+    (Wikidata's P8600, or found once) and `seasons` (`[{ number, episodes }]`). Episodes stay out of the
+    show's status, its viewings list, the diary, Home, Stats and person pages until step 3 (`library.viewings`
+    leaves them out; `library.episodeViewings` has them). The CSVs: viewings gain Season and Episode (a
+    rewatched episode is a rewatch of that episode only); movies gain Episodes watched.
+  - TVmaze (`tvmaze.ts`): found by its number, else the IMDb id (`/lookup/shows`), else an exact title and
+    first year (`/search/shows`, only when one show matches); then `/shows/{id}?embed[]=seasons&embed[]=episodes`,
+    regular episodes only (specials have no number). Kept in the device-only table `episodeLists`, asked
+    again after a day while the show runs, a month once it has ended, or with **Check for new episodes**.
+    Tried with real answers: Game of Thrones by IMDb id (8 seasons, 73 episodes), Breaking Bad by title and
+    year, The Simpsons by number (38 seasons, 816 episodes, shown in under a second).
+  - Rules (`episodes.ts`): ticking an episode of a show I'm not watching starts it (from that day, off the
+    watchlist); how far I am moves on to the furthest episode ticked, never back; the last episode of a show
+    TVmaze says has ended (or with a last year, without a list) finishes it. Unticking the furthest episode
+    moves how far back to the furthest one still ticked. One Undo for each change.
+  - Screens: the show page's **Seasons** (Up next with Watched it today; each season with "5 of 10" and a bar,
+    the one with the next episode open; episode checkboxes with their titles and days; Mark season N as
+    watched), the **Mark episodes as watched** sheet (From and To, when: today, yesterday, another day or I
+    don't remember; skips the ones ticked), TVmaze's credit there and in Settings, and messages when TVmaze
+    doesn't have a show or the device is offline. A show's size ("8 seasons, 73 episodes") follows TVmaze.
+  - Pasting a TVmaze link (`tvmaze.com/shows/82/…`) finds the show on Wikidata by P8600.
 
 **Step 3: TV across the app**
 - Diary: episodes on their days ("S2 E5", with the episode's title when known).

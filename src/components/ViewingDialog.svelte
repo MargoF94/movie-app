@@ -2,7 +2,8 @@
   import { untrack } from 'svelte';
   import { PLACES } from '../lib/constants';
   import { library } from '../lib/store.svelte';
-  import type { Place, Viewing, ViewingOutcome } from '../lib/types';
+  import { sizeText } from '../lib/shows';
+  import type { Place, SeasonCount, Viewing, ViewingOutcome } from '../lib/types';
   import { formatDate, today, toDateString } from '../lib/util';
   import {
     companions,
@@ -46,7 +47,7 @@
     date?: string;
     runtime?: number;
     /** Set for a TV show: its size, as far as known. */
-    show?: { seasonCount?: number; episodeCount?: number };
+    show?: { seasonCount?: number; episodeCount?: number; seasons?: SeasonCount[] };
     movieTitle: string;
     onsave: (fields: ViewingEdit) => void;
     onclose: () => void;
@@ -115,9 +116,7 @@
   const dayQuestion = $derived(
     outcome === 'watching' ? 'When did you start?' : outcome === 'stopped' ? 'When did you stop?' : show ? 'When did you finish it?' : 'When did you watch it?',
   );
-  const showSize = $derived(
-    show ? [show.seasonCount ? `${show.seasonCount} season${show.seasonCount === 1 ? '' : 's'}` : '', show.episodeCount ? `${show.episodeCount} episode${show.episodeCount === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') : '',
-  );
+  const showSize = $derived(show ? sizeText(show) : '');
   const showMinutes = $derived(outcome !== 'finished');
   const DAYS: { value: Day; label: string }[] = [
     { value: 'today', label: 'Today' },

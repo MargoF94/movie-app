@@ -30,11 +30,15 @@ export function yearsText(m: Pick<Movie, 'kind' | 'year' | 'endYear'>): string {
   return m.endYear > m.year ? `${m.year}–${m.endYear}` : String(m.year);
 }
 
-/** A show's size: "3 seasons, 30 episodes", "1 season", "12 episodes"; empty when not known. */
-export function sizeText(m: Pick<Movie, 'seasonCount' | 'episodeCount'>): string {
-  return [m.seasonCount ? plural(m.seasonCount, 'season') : '', m.episodeCount ? plural(m.episodeCount, 'episode') : '']
-    .filter(Boolean)
-    .join(', ');
+/**
+ * A show's size: "3 seasons, 30 episodes", "1 season", "12 episodes"; empty when not known. The
+ * episode list's counts (`seasons`, from TVmaze) come first: they're the more recent.
+ */
+export function sizeText(m: Pick<Movie, 'seasonCount' | 'episodeCount' | 'seasons'>): string {
+  const listed = m.seasons?.filter((s) => s.episodes > 0) ?? [];
+  const seasons = listed.length || m.seasonCount;
+  const episodes = listed.length ? listed.reduce((n, s) => n + s.episodes, 0) : m.episodeCount;
+  return [seasons ? plural(seasons, 'season') : '', episodes ? plural(episodes, 'episode') : ''].filter(Boolean).join(', ');
 }
 
 /** How far a viewing got: minutes into a movie, or a show's season and episode. */

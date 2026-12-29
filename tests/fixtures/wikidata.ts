@@ -103,6 +103,7 @@ export const LANTERN_STREET: Entity = {
     P1113: [st(num(30))],
     P2047: [st(qty(50, 'Q7727'))],
     P4983: [st(str('900003'))],
+    P8600: [st(str('900003'))],
     P345: [st(str('tt9000003'))],
   },
 };
@@ -209,6 +210,8 @@ export interface FakeWiki {
   thumbs?: Record<string, string>;
   /** "en.wikipedia.org:Title_with_underscores" → page summary. */
   summaries?: Record<string, unknown>;
+  /** TVmaze's answers: path and query (as the app asks, "/shows/1?embed[]=…") → body. Others are 404. */
+  tvmaze?: Record<string, unknown>;
 }
 
 /**

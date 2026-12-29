@@ -60,7 +60,7 @@ test('imports a backup, shows the library, and exports it again', async ({ page 
   await page.goto('./#/settings');
   const [backup] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()]);
   const saved = JSON.parse(readFileSync((await backup.path())!, 'utf8'));
-  expect(saved).toMatchObject({ app: 'movie-app', schema: 4 });
+  expect(saved).toMatchObject({ app: 'movie-app', schema: 5 });
   expect(saved.movies).toHaveLength(8);
   expect(backup.suggestedFilename()).toMatch(/^movie-log-\d{4}-\d{2}-\d{2}\.json$/);
 

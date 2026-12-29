@@ -5,6 +5,7 @@
   import StatusMenu from '../components/StatusMenu.svelte';
   import TextDialog from '../components/TextDialog.svelte';
   import BulkEdit from '../components/BulkEdit.svelte';
+  import Seasons from '../components/Seasons.svelte';
   import ViewingDialog from '../components/ViewingDialog.svelte';
   import { countryName, languageName, PLACE_LABEL } from '../lib/constants';
   import { renderMarkdown } from '../lib/markdown';
@@ -290,6 +291,10 @@
         </button>
         <StatusMenu {movie} />
       </div>
+
+      {#if show}
+        <Seasons {movie} />
+      {/if}
 
       {#if viewings.length}
         <section class="stack tight" aria-labelledby="viewings-h">

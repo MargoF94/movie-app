@@ -71,6 +71,10 @@ export function findDuplicate(movies: Movie[], m: Partial<Movie>): Movie | undef
     const hit = live.find((x) => x.tmdbTvId === m.tmdbTvId);
     if (hit) return hit;
   }
+  if (m.tvmazeId) {
+    const hit = live.find((x) => x.tvmazeId === m.tvmazeId);
+    if (hit) return hit;
+  }
   if (m.imdbId) {
     const hit = live.find((x) => x.imdbId === m.imdbId);
     if (hit) return hit;
@@ -131,7 +135,7 @@ export interface AddOptions {
   /** Add it to the watchlist. */
   watchlist?: boolean;
   /** What a pasted link told (kept when Wikidata doesn't have it). */
-  keep?: { tmdbId?: number; tmdbTvId?: number; imdbId?: string; letterboxdUrl?: string };
+  keep?: { tmdbId?: number; tmdbTvId?: number; tvmazeId?: number; imdbId?: string; letterboxdUrl?: string };
 }
 
 /** The records for a movie or TV show from Wikidata. */
@@ -213,6 +217,7 @@ export function recordsFromDetails(d: MovieDetails, existing: Existing, opts: Ad
       // Letterboxd has movies only.
       tmdbId: d.tmdbId ?? (show ? undefined : opts.keep?.tmdbId),
       tmdbTvId: d.tmdbTvId ?? (show ? opts.keep?.tmdbTvId : undefined),
+      tvmazeId: d.tvmazeId ?? (show ? opts.keep?.tvmazeId : undefined),
       imdbId: d.imdbId ?? opts.keep?.imdbId,
       letterboxdUrl: d.letterboxdUrl ?? (show ? undefined : opts.keep?.letterboxdUrl),
       watchlistAt: opts.watchlist ? now : undefined,

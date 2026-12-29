@@ -9,6 +9,7 @@ import { COLLECTION_NAMES } from './types';
 import type { BaseRecord, CollectionName, Collections, Goal, ListEntry, Movie, MovieCollection, MovieList, NamedRecord, Settings, Status, Viewing } from './types';
 import type { NewRecords } from './adding';
 import type { Change } from './bulk';
+import { allEpisodes, isEpisode, markEpisodes, sameSeasons, seasonCounts, unmarkEpisode, type Ep, type EpisodeList } from './episodes';
 import { goalFor, goalId, goalsOfYear } from './goals';
 import { hasMovie, newList, shownEntries } from './lists';
 import { upgradeCollections, upgrades } from './upgrade';
@@ -26,6 +27,14 @@ export interface StatusResult {
   viewing?: Viewing;
 }
 
+/** Episodes ticked: their Undo, how many, and whether that started or finished the show. */
+export interface EpisodeResult {
+  undo: Undo;
+  logged: number;
+  started: boolean;
+  finished: boolean;
+}
+
 export type NamedCollection = 'genres' | 'tags';
 
 class Library {
@@ -34,7 +43,13 @@ class Library {
 
   movies = $derived(this.data.movies.filter((m) => !m.deleted));
   moviesById = $derived(new Map(this.movies.map((m) => [m.id, m])));
-  viewings = $derived(sortViewings(this.data.viewings.filter((v) => !v.deleted && this.moviesById.has(v.movieId))));
+  /**
+   * Viewings of movies and whole shows. Episodes watched are apart (episodeViewings): a show's
+   * status, its viewings list, the diary, Home and Stats don't count them (see episodes.ts).
+   */
+  viewings = $derived(sortViewings(this.data.viewings.filter((v) => !v.deleted && !isEpisode(v) && this.moviesById.has(v.movieId))));
+  /** Each episode of a TV show watched, oldest first. */
+  episodeViewings = $derived(sortViewings(this.data.viewings.filter((v) => !v.deleted && isEpisode(v) && this.moviesById.has(v.movieId))));
   /** The movies watched all the way through at least once. */
   watchedIds = $derived(watchedMovieIds(this.viewings));
   /** Movies without TV shows, and their viewings: what Stats and the yearly goal count for now. */
@@ -46,6 +61,16 @@ class Library {
   viewingsByMovie = $derived.by(() => {
     const map = new Map<string, Viewing[]>();
     for (const v of this.viewings) {
+      const list = map.get(v.movieId);
+      if (list) list.push(v);
+      else map.set(v.movieId, [v]);
+    }
+    return map;
+  });
+
+  episodesByShow = $derived.by(() => {
+    const map = new Map<string, Viewing[]>();
+    for (const v of this.episodeViewings) {
       const list = map.get(v.movieId);
       if (list) list.push(v);
       else map.set(v.movieId, [v]);
@@ -195,6 +220,11 @@ class Library {
     return this.viewingsByMovie.get(movieId) ?? [];
   }
 
+  /** The episodes of this show watched, oldest first. */
+  episodesOf(showId: string): Viewing[] {
+    return this.episodesByShow.get(showId) ?? [];
+  }
+
   /** Saves a movie with the people, genres and series it points to (those first). */
   async addRecords(r: NewRecords): Promise<void> {
     await this.put('people', r.people);
@@ -274,6 +304,55 @@ class Library {
     const undo = this.#undoFor([['collections', [record]]]);
     await this.put('collections', [record]);
     return undo;
+  }
+
+  // ---- a TV show's episodes ------------------------------------------------------
+
+  /**
+   * Ticks episodes of a show as watched on `date` (unset: don't remember); see markEpisodes in
+   * episodes.ts for how that starts or finishes the show. `list` is its episode list, when known
+   * (it says which episode is the last, and whether the show has ended). Null when nothing changed.
+   */
+  async markEpisodes(show: Movie, eps: Ep[], opts: { date?: string; skipSeen?: boolean; list?: EpisodeList } = {}): Promise<EpisodeResult | null> {
+    const fresh = this.movie(show.id) ?? show;
+    const last = allEpisodes(fresh, opts.list).at(-1);
+    const change = markEpisodes(fresh, this.viewingsOf(fresh.id), this.episodesOf(fresh.id), eps, {
+      date: opts.date,
+      skipSeen: opts.skipSeen,
+      last: last && { season: last.season, episode: last.number },
+      ended: opts.list ? opts.list.ended : !!fresh.endYear,
+      now: nowIso(),
+    });
+    if (!change.logged) return null;
+    const undo = this.#undoFor([
+      ['viewings', change.upsert],
+      ['movies', change.movie ? [change.movie] : []],
+    ]);
+    await this.put('viewings', change.upsert);
+    if (change.movie) await this.put('movies', [change.movie]);
+    return { undo, logged: change.logged, started: change.started, finished: change.finished };
+  }
+
+  /** Unticks an episode (how far I am moves back when it pointed there). Returns an Undo, or null. */
+  async unmarkEpisode(show: Movie, ep: Ep): Promise<Undo | null> {
+    const change = unmarkEpisode(this.viewingsOf(show.id), this.episodesOf(show.id), ep, nowIso());
+    if (!change.remove.length) return null;
+    const undo = this.#undoFor([['viewings', [...change.upsert, ...change.remove]]]);
+    await this.put('viewings', change.upsert);
+    await this.remove('viewings', change.remove);
+    return undo;
+  }
+
+  /**
+   * Keeps what TVmaze told about a show with it: its number and how many episodes each season has,
+   * so other devices and offline pages have them. Saves only when that changed.
+   */
+  async saveSeasons(show: Movie, list: EpisodeList): Promise<void> {
+    const fresh = this.movie(show.id);
+    if (!fresh) return;
+    const seasons = seasonCounts(list);
+    if (fresh.tvmazeId === list.tvmazeId && sameSeasons(fresh.seasons, seasons)) return;
+    await this.put('movies', [{ ...fresh, tvmazeId: list.tvmazeId, seasons }]);
   }
 
   /** Deletes one viewing (it stays as a deletion marker). Returns an Undo. */

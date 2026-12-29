@@ -46,6 +46,13 @@ export interface Movie extends BaseRecord {
   /** A TV show's number of seasons and of episodes, as Wikidata (or I) gave them. */
   seasonCount?: number;
   episodeCount?: number;
+  /**
+   * A TV show's seasons with how many episodes each has, as TVmaze listed them (see episodes.ts).
+   * The episodes themselves are kept on the device only (db.episodeLists).
+   */
+  seasons?: SeasonCount[];
+  /** TVmaze's number for a TV show, where its episode list comes from. */
+  tvmazeId?: number;
   /** Who created a TV show. */
   creatorIds?: string[];
   directorIds: string[];
@@ -121,6 +128,18 @@ export interface Viewing extends BaseRecord {
   /** For a TV show, how far I got: the season and episode I'm up to, or where I stopped. */
   stoppedAtSeason?: number;
   stoppedAtEpisode?: number;
+  /**
+   * One episode of a TV show watched: its season and episode number (both set; see isEpisode in
+   * episodes.ts). These stay out of the show's status, which its other viewings give.
+   */
+  season?: number;
+  episode?: number;
+}
+
+/** One season of a TV show and how many episodes it has. */
+export interface SeasonCount {
+  number: number;
+  episodes: number;
 }
 
 export type ViewingOutcome = 'watching' | 'stopped';

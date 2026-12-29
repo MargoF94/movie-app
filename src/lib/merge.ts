@@ -14,8 +14,11 @@ import { COLLECTION_NAMES, type BaseRecord, type Collections, type LibraryFile }
  *   4: TV shows: a movie record can be a show (kind 'show', with endYear, seasonCount,
  *      episodeCount, creatorIds and tmdbTvId), and a show's viewing says how far I got by season
  *      and episode. An older app would count shows as movies in Stats and the goal.
+ *   5: episodes: a show's viewing can be one episode watched (season and episode), and a show
+ *      keeps its TVmaze number and each season's number of episodes (tvmazeId, seasons). An
+ *      older app would take each episode for a whole viewing of the show.
  */
-export const LIBRARY_SCHEMA = 4;
+export const LIBRARY_SCHEMA = 5;
 
 export const NEWER_LIBRARY = 'This library was saved by a newer version of the app.';
 

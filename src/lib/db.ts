@@ -1,7 +1,8 @@
 // The database on this device (IndexedDB through Dexie). One table per kind of record, each
-// keyed by `id`, plus two device-only tables. Each new table is a new Dexie version below:
-// never change or remove an earlier version's line.
+// keyed by `id`, plus device-only tables (meta, posterFiles, episodeLists). Each new table is a
+// new Dexie version below: never change or remove an earlier version's line.
 import Dexie, { type Table } from 'dexie';
+import type { EpisodeList } from './episodes';
 import { emptyCollections } from './merge';
 import { COLLECTION_NAMES, type BaseRecord, type CollectionName, type Collections } from './types';
 
@@ -21,12 +22,15 @@ export interface PosterFile {
 class MovieDb extends Dexie {
   meta!: Table<MetaRow, string>;
   posterFiles!: Table<PosterFile, string>;
+  /** TV shows' episode lists from TVmaze, kept for offline use (device-only, like a cache). */
+  episodeLists!: Table<EpisodeList, number>;
 
   constructor() {
     super('movie-app');
     const records: Record<string, string> = {};
     for (const name of COLLECTION_NAMES) records[name] = 'id';
     this.version(1).stores({ ...records, meta: 'key', posterFiles: 'path' });
+    this.version(2).stores({ episodeLists: 'tvmazeId' });
   }
 
   records(name: CollectionName): Table<BaseRecord, string> {

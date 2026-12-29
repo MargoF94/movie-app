@@ -33,6 +33,9 @@ describe('TV shows', () => {
     expect(sizeText({ seasonCount: 1 })).toBe('1 season');
     expect(sizeText({ episodeCount: 12 })).toBe('12 episodes');
     expect(sizeText({})).toBe('');
+    // TVmaze's counts, when the show has them, are the more recent.
+    const seasons = [{ number: 1, episodes: 10 }, { number: 2, episodes: 8 }, { number: 3, episodes: 0 }];
+    expect(sizeText({ seasonCount: 1, episodeCount: 10, seasons })).toBe('2 seasons, 18 episodes');
   });
 });
 

@@ -375,3 +375,78 @@ describe('TV shows in the library', () => {
     expect(library.viewingsOf('s')[0]).toMatchObject({ outcome: 'watching', stoppedAtSeason: 2, stoppedAtEpisode: 5 });
   });
 });
+
+describe('a TV show’s episodes', () => {
+  const show = movie('s', { kind: 'show', title: 'Lantern Street', year: 2019, endYear: 2023, seasons: [{ number: 1, episodes: 2 }, { number: 2, episodes: 1 }] });
+
+  it('are kept apart from viewings, so they don’t make the show Watched or reach the diary', async () => {
+    await library.put('movies', [show]);
+    await library.put('viewings', [viewing('e1', 's', { season: 1, episode: 1, date: '2026-12-01' })]);
+    expect(library.viewings).toEqual([]);
+    expect(library.viewingsOf('s')).toEqual([]);
+    expect(library.episodesOf('s').map((v) => v.id)).toEqual(['e1']);
+    expect(library.episodeViewings.map((v) => v.id)).toEqual(['e1']);
+    expect(library.status('s')).toBe('none');
+  });
+
+  it('are ticked with one Undo for everything that changed', async () => {
+    await library.put('movies', [{ ...show, watchlistAt: '2026-12-01T00:00:00.000Z' }]);
+    const r = await library.markEpisodes(show, [{ season: 1, episode: 1 }], { date: '2026-12-29' });
+    expect(r).toMatchObject({ logged: 1, started: true, finished: false });
+    expect(library.status('s')).toBe('watching');
+    expect(library.viewingsOf('s')[0]).toMatchObject({ stoppedAtSeason: 1, stoppedAtEpisode: 1 });
+    expect(library.movie('s')?.watchlistAt).toBeUndefined();
+    await r!.undo();
+    expect(library.episodesOf('s')).toEqual([]);
+    expect(library.viewingsOf('s')).toEqual([]);
+    expect(library.status('s')).toBe('want');
+  });
+
+  it('finish a show that has ended with its last episode, by the counts it keeps', async () => {
+    await library.put('movies', [show]);
+    const r = await library.markEpisodes(show, [{ season: 1, episode: 1 }, { season: 1, episode: 2 }, { season: 2, episode: 1 }], { skipSeen: true });
+    expect(r).toMatchObject({ logged: 3, started: true, finished: true });
+    expect(library.status('s')).toBe('watched');
+    // Nothing left to mark: no change.
+    expect(await library.markEpisodes(show, [{ season: 1, episode: 1 }], { skipSeen: true })).toBeNull();
+  });
+
+  it('are unticked with Undo', async () => {
+    await library.put('movies', [show]);
+    await library.markEpisodes(show, [{ season: 1, episode: 1 }, { season: 1, episode: 2 }], { date: '2026-12-29' });
+    const undo = await library.unmarkEpisode(show, { season: 1, episode: 2 });
+    expect(library.episodesOf('s').map((v) => v.episode)).toEqual([1]);
+    expect(library.viewingsOf('s')[0]).toMatchObject({ stoppedAtSeason: 1, stoppedAtEpisode: 1 });
+    await undo!();
+    expect(library.episodesOf('s').map((v) => v.episode).sort()).toEqual([1, 2]);
+    expect(library.viewingsOf('s')[0]).toMatchObject({ stoppedAtSeason: 1, stoppedAtEpisode: 2 });
+    expect(await library.unmarkEpisode(show, { season: 2, episode: 1 })).toBeNull();
+  });
+
+  it('go when the show is deleted, and come back with Undo', async () => {
+    await library.put('movies', [show]);
+    await library.markEpisodes(show, [{ season: 1, episode: 1 }]);
+    const undo = await library.deleteMovie(library.movie('s')!);
+    expect(library.episodeViewings).toEqual([]);
+    expect((await db.records('viewings').toArray()).every((v) => v.deleted)).toBe(true);
+    await undo();
+    expect(library.episodesOf('s')).toHaveLength(1);
+  });
+
+  it('keep TVmaze’s number and season counts with the show, saved only when they change', async () => {
+    const plain = movie('s', { kind: 'show', title: 'Lantern Street' });
+    await library.put('movies', [plain]);
+    const list = {
+      tvmazeId: 900003,
+      fetchedAt: '2026-12-29T12:00:00.000Z',
+      ended: false,
+      seasons: [{ number: 1 }],
+      episodes: [{ season: 1, number: 1 }, { season: 1, number: 2 }],
+    };
+    await library.saveSeasons(plain, list);
+    const saved = library.movie('s')!;
+    expect(saved).toMatchObject({ tvmazeId: 900003, seasons: [{ number: 1, episodes: 2 }] });
+    await library.saveSeasons(saved, list);
+    expect(library.movie('s')!.updatedAt).toBe(saved.updatedAt);
+  });
+});

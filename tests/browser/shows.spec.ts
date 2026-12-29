@@ -274,3 +274,157 @@ test('a show’s Didn’t finish asks how far by season and episode', async ({ p
   await expect(page.getByRole('region', { name: 'Didn’t finish' })).toContainText('season 1, episode 3');
   expect(errors).toEqual([]);
 });
+
+/** Lantern Street on TVmaze, made up: two seasons, three episodes then two. */
+const TVMAZE_LANTERN = {
+  id: 900003,
+  name: 'Lantern Street',
+  premiered: '2019-04-07',
+  status: 'Ended',
+  _embedded: {
+    seasons: [
+      { number: 1, name: '', premiereDate: '2019-04-07', endDate: '2019-04-21' },
+      { number: 2, name: '', premiereDate: '2020-04-05', endDate: '2020-04-12' },
+    ],
+    episodes: [
+      { season: 1, number: 1, name: 'The Lamplighter', type: 'regular', airdate: '2019-04-07', runtime: 50 },
+      { season: 1, number: 2, name: 'Paper Moons', type: 'regular', airdate: '2019-04-14', runtime: 50 },
+      { season: 1, number: 3, name: 'Last Tram', type: 'regular', airdate: '2019-04-21', runtime: 50 },
+      { season: 2, number: 1, name: 'Fog', type: 'regular', airdate: '2020-04-05', runtime: 50 },
+      { season: 2, number: 2, name: 'Home', type: 'regular', airdate: '2020-04-12', runtime: 50 },
+    ],
+  },
+};
+const WITH_EPISODES: FakeWiki = { ...WIKI, tvmaze: { '/shows/900003?embed[]=seasons&embed[]=episodes': TVMAZE_LANTERN } };
+
+test('ticks a show’s episodes from TVmaze’s list, up to its last one', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await page.clock.setFixedTime(new Date('2026-12-29T12:00:00Z'));
+  const seen = await fakeWiki(page, WITH_EPISODES);
+  await page.goto('./#/add');
+  await searchFor(page, 'https://www.themoviedb.org/tv/900003-lantern-street');
+  const preview = page.getByRole('region', { name: 'Lantern Street' });
+  await preview.getByRole('button', { name: 'Want to watch' }).click();
+  await toast(page, 'Added “Lantern Street” to your watchlist.').getByRole('button', { name: 'Open' }).click();
+
+  const main = page.getByRole('main');
+  const seasons = main.getByRole('region', { name: 'Seasons' });
+  const season = (n: number) => seasons.locator('details.season').filter({ has: page.locator('summary', { hasText: `Season ${n}` }) });
+  await expect(season(1).locator('summary')).toContainText('Season 1 · 2019');
+  await expect(season(1).locator('summary')).toContainText('0 of 3');
+  await expect(season(2).locator('summary')).toContainText('0 of 2');
+  await expect(seasons).toContainText('Episodes from TVmaze (CC BY-SA).');
+  await expect(seasons.getByRole('link', { name: 'TVmaze' })).toHaveAttribute('href', 'https://www.tvmaze.com/shows/900003');
+  // The first season not finished is open; the other one isn't.
+  await expect(season(1)).toHaveAttribute('open', '');
+  await expect(season(2)).not.toHaveAttribute('open', '');
+  // The show page's size follows TVmaze's list now: 2 seasons, 5 episodes.
+  await expect(main.locator('header')).toContainText('2 seasons, 5 episodes');
+
+  // Ticking the first episode starts the show.
+  await season(1).getByRole('checkbox', { name: /^Episode 1 The Lamplighter/ }).check();
+  await expect(toast(page, 'Marked season 1, episode 1 as watched today, and “Lantern Street” as currently watching.')).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Status: Currently watching' })).toBeVisible();
+  await expect(season(1).locator('summary')).toContainText('1 of 3');
+
+  // Up next, one tap.
+  const next = seasons.locator('.next');
+  await expect(next).toContainText('Up next');
+  await expect(next).toContainText('Season 1, episode 2 · Paper Moons');
+  await next.getByRole('button', { name: 'Watched it today' }).click();
+  await expect(toast(page, 'Marked season 1, episode 2 as watched today.')).toBeVisible();
+  await expect(next).toContainText('Season 1, episode 3 · Last Tram');
+  await expect(main.getByRole('region', { name: 'Your viewings' })).toContainText('up to season 1, episode 2');
+
+  // Unticking, with Undo.
+  const second = season(1).getByRole('checkbox', { name: /^Episode 2 Paper Moons/ });
+  await second.uncheck();
+  await expect(toast(page, 'Unticked season 1, episode 2.')).toBeVisible();
+  await expect(main.getByRole('region', { name: 'Your viewings' })).toContainText('up to season 1, episode 1');
+  await toast(page, 'Unticked season 1, episode 2.').getByRole('button', { name: 'Undo' }).click();
+  await expect(second).toBeChecked();
+  await expect(main.getByRole('region', { name: 'Your viewings' })).toContainText('up to season 1, episode 2');
+
+  // A whole season at once, the day not known: its last episode is the show's, so it's finished.
+  await season(2).locator('summary').click();
+  await season(2).getByRole('button', { name: 'Mark season 2 as watched' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Mark episodes as watched' });
+  await expect(sheet.getByLabel('From', { exact: true })).toHaveValue('2:1');
+  await expect(sheet.getByLabel('To', { exact: true })).toHaveValue('2:2');
+  await sheet.getByLabel('I don’t remember').check();
+  await expect(sheet).toContainText('2 episodes to mark.');
+  if (info.project.name === 'phone-dark') await page.screenshot({ path: info.outputPath('mark-several.png') });
+  await sheet.getByRole('button', { name: 'Mark 2 episodes' }).click();
+  const finished = 'Marked 2 episodes as watched. That was the last episode, so “Lantern Street” is marked as watched.';
+  await expect(toast(page, finished)).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Status: Watched' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Watch it again' })).toBeVisible();
+  await expect(season(2).locator('summary')).toContainText('2 of 2');
+  await expect(seasons.locator('.next')).toHaveCount(0);
+  await toast(page, finished).getByRole('button', { name: 'Undo' }).click();
+  await expect(main.getByRole('button', { name: 'Status: Currently watching' })).toBeVisible();
+  await expect(season(2).locator('summary')).toContainText('0 of 2');
+
+  // Marking a range: from the next episode, skipping the ones ticked, on another day.
+  await seasons.getByRole('button', { name: 'Mark several' }).click();
+  await expect(sheet.getByLabel('From', { exact: true })).toHaveValue('1:3');
+  await sheet.getByLabel('From', { exact: true }).selectOption('1:1');
+  await sheet.getByLabel('To', { exact: true }).selectOption('2:1');
+  await expect(sheet).toContainText('2 episodes to mark. The ones you’ve already ticked stay as they are.');
+  await sheet.getByLabel('Another day').check();
+  await sheet.getByLabel('Day', { exact: true }).fill('2026-12-20');
+  await sheet.getByRole('button', { name: 'Mark 2 episodes' }).click();
+  await expect(toast(page, 'Marked 2 episodes as watched on Dec 20, 2026.')).toBeVisible();
+  await expect(seasons.locator('.next')).toContainText('Season 2, episode 2 · Home');
+  if (info.project.name === 'phone-dark') {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: info.outputPath('seasons.png'), fullPage: true });
+  }
+  await checkControls(page);
+
+  // Episodes are kept apart from the show's own viewings: one viewing, four episodes.
+  const id = new URL(page.url()).hash.split('/').pop()!;
+  await expect.poll(async () => (await savedViewings(page, id)).filter((v) => !v.deleted).length).toBe(5);
+  const saved = (await savedViewings(page, id)).filter((v) => !v.deleted);
+  expect(saved.filter((v) => v.episode === undefined).map((v) => [v.outcome, v.stoppedAtSeason, v.stoppedAtEpisode])).toEqual([['watching', 2, 1]]);
+  expect(saved.filter((v) => v.episode !== undefined).map((v) => `${v.season}:${v.episode} ${v.date}`).sort()).toEqual([
+    '1:1 2026-12-29',
+    '1:2 2026-12-29',
+    '1:3 2026-12-20',
+    '2:1 2026-12-20',
+  ]);
+
+  // After a reload the list comes from the device, without asking TVmaze again.
+  const asked = seen.requests.filter((u) => u.startsWith('https://api.tvmaze.com/')).length;
+  expect(asked).toBe(1);
+  await page.reload();
+  await expect(season(1).locator('summary')).toContainText('3 of 3');
+  await expect(seasons.locator('.next')).toContainText('Season 2, episode 2 · Home');
+  expect(seen.requests.filter((u) => u.startsWith('https://api.tvmaze.com/')).length).toBe(asked);
+  expect(seen.elsewhere).toEqual([]);
+  expect(seen.withCredentials).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('a show TVmaze doesn’t have, and being offline, are said plainly', async ({ page, context }) => {
+  const errors = watchErrors(page);
+  await fakeWiki(page, WIKI);
+  await page.goto('./#/add');
+  await searchFor(page, 'https://www.themoviedb.org/tv/900003-lantern-street');
+  await page.getByRole('region', { name: 'Lantern Street' }).getByRole('button', { name: 'Want to watch' }).click();
+  await toast(page, 'Added “Lantern Street” to your watchlist.').getByRole('button', { name: 'Open' }).click();
+  const seasons = page.getByRole('main').getByRole('region', { name: 'Seasons' });
+  await expect(seasons).toContainText('TVmaze doesn’t seem to have this show, so there’s no episode list.');
+  await expect(seasons.getByRole('checkbox')).toHaveCount(0);
+  // Offline, typing a show in: its page says why there's no list, and asks nothing.
+  await page.goto('./#/add');
+  await page.getByRole('link', { name: 'Type it in' }).click();
+  await page.getByText('TV show', { exact: true }).click();
+  await page.getByLabel('Title', { exact: true }).fill('Moonlight Ferry');
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Want to watch' }).click();
+  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Moonlight Ferry' })).toBeVisible();
+  await expect(seasons).toContainText('You’re offline. The episode list appears when you’re back online.');
+  await context.setOffline(false);
+  expect(errors).toEqual([]);
+});

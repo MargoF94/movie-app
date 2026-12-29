@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 // Browser checks on the built app (npm run build first): an iPhone-sized screen in dark and in
 // light mode, and a computer screen. GitHub is never contacted: tests answer its API themselves.
+// Nor is TVmaze: the browser can't find it (a call a test doesn't answer fails, as when offline).
 export default defineConfig({
   testDir: 'tests/browser',
   fullyParallel: true,
@@ -13,6 +14,7 @@ export default defineConfig({
     // The service worker would cache between tests; it's checked by hand on a phone.
     serviceWorkers: 'block',
     trace: 'off',
+    launchOptions: { args: ['--host-resolver-rules=MAP api.tvmaze.com ~NOTFOUND'] },
   },
   projects: [
     {

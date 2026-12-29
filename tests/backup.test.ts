@@ -45,6 +45,22 @@ describe('movies.csv and viewings.csv', () => {
     expect(v).toMatchObject({ Finished: 'Still watching', 'Got to (season)': '2', 'Got to (episode)': '5', 'Minutes watched': '' });
   });
 
+  it('counts a show’s episodes apart: in their own rows, never as times the show was watched', () => {
+    const c = parseLibraryFile(sample);
+    c.movies.push(movie('s1', { kind: 'show', title: 'Lantern Street', year: 2019 }));
+    const at = (id: string, date: string, season: number, episode: number) =>
+      ({ id, movieId: 's1', date, season, episode, createdAt: `${date}T20:00:00.000Z`, updatedAt: `${date}T20:00:00.000Z` });
+    c.viewings.push(at('e1', '2026-12-01', 1, 1), at('e2', '2026-12-02', 1, 2), at('e3', '2026-12-03', 1, 1));
+    const show = csvObjects(moviesCsv(c)).find((r) => r.Title === 'Lantern Street')!;
+    expect(show).toMatchObject({ Status: '', 'Times watched': '0', 'Last watched': '', 'Episodes watched': '2' });
+    const rows = csvObjects(viewingsCsv(c)).filter((r) => r.Title === 'Lantern Street');
+    expect(rows.map((r) => [r.Date, r.Season, r.Episode, r.Rewatch])).toEqual([
+      ['2026-12-01', '1', '1', ''],
+      ['2026-12-02', '1', '2', ''],
+      ['2026-12-03', '1', '1', 'yes'],
+    ]);
+  });
+
   it('lists viewings oldest first, with rewatches and minutes watched', () => {
     const rows = csvObjects(viewingsCsv(lib));
     expect(rows[0]).toMatchObject({ Date: '', Title: 'Saltwater Hymns', Where: 'Disc' });

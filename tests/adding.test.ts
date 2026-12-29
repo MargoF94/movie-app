@@ -113,6 +113,7 @@ describe('a TV show from Wikidata', () => {
       runtimeMinutes: 50,
       creatorIds: ['wd-Q900103'],
       tmdbTvId: 900003,
+      tvmazeId: 900003,
       wikidataId: 'Q900003',
     });
     expect(r.people.find((p) => p.id === 'wd-Q900103')).toMatchObject({ name: 'Haru Sato', altNames: ['佐藤春'] });
@@ -132,6 +133,10 @@ describe('a TV show from Wikidata', () => {
     const m = recordsFromDetails(details(), emptyCollections(), { now: NOW, keep: { tmdbTvId: 777 } });
     expect(m.movie).not.toHaveProperty('tmdbTvId');
     expect(m.movie).not.toHaveProperty('kind');
+    // A pasted TVmaze link's number goes with a show only, too.
+    const { tvmazeId: _t, ...d2 } = show();
+    expect(recordsFromDetails(d2 as never, emptyCollections(), { now: NOW, keep: { tvmazeId: 82 } }).movie.tvmazeId).toBe(82);
+    expect(recordsFromDetails(details(), emptyCollections(), { now: NOW, keep: { tvmazeId: 82 } }).movie).not.toHaveProperty('tvmazeId');
   });
 });
 
@@ -163,6 +168,9 @@ describe('findDuplicate', () => {
     // TMDB numbers movies and shows apart: a TV id only matches a TV id.
     expect(findDuplicate(list, { kind: 'show', tmdbTvId: 900002, title: 'Other' })?.id).toBe('s');
     expect(findDuplicate(movies, { kind: 'show', tmdbTvId: 900002, title: 'Other' })).toBeUndefined();
+    // …and by TVmaze number.
+    const listed = [...movies, movie('t', { kind: 'show', title: 'Paper Fox', year: 2004, tvmazeId: 82 })];
+    expect(findDuplicate(listed, { kind: 'show', tvmazeId: 82, title: 'Other' })?.id).toBe('t');
   });
 
   it('never matches deleted movies, the movie itself, or a different Wikidata movie', () => {

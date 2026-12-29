@@ -2,6 +2,7 @@
 // by merging; and movies and viewings as CSV for spreadsheets.
 import { PLACE_LABEL, STATUS_LABEL } from './constants';
 import { isShow } from './shows';
+import { epKey, epOf, isEpisode } from './episodes';
 import { toCsv } from './csv';
 import { countChanges, newer, readLibraryFile, stableStringify, toLibraryFile, type LibraryInfo } from './merge';
 import type { BaseRecord, Collections, NamedRecord, Person } from './types';
@@ -57,9 +58,17 @@ export function moviesCsv(c: Collections): string {
   const genres = namesOf(c.genres);
   const tags = namesOf(c.tags);
   const collections = new Map(c.collections.map((x) => [x.id, x.name]));
-  const viewings = live(c.viewings);
+  // A show's episodes don't make it Watched or count as times watched: they're counted apart.
+  const viewings = live(c.viewings).filter((v) => !isEpisode(v));
   const byMovie = new Map<string, typeof viewings>();
   for (const v of viewings) byMovie.set(v.movieId, [...(byMovie.get(v.movieId) ?? []), v]);
+  const episodesSeen = new Map<string, Set<string>>();
+  for (const v of live(c.viewings)) {
+    if (!isEpisode(v)) continue;
+    const seen = episodesSeen.get(v.movieId) ?? new Set<string>();
+    seen.add(epKey(epOf(v)));
+    episodesSeen.set(v.movieId, seen);
+  }
   const rows = live(c.movies)
     .sort((a, b) => a.title.localeCompare(b.title))
     .map((m) => {
@@ -102,6 +111,7 @@ export function moviesCsv(c: Collections): string {
         m.imdbId,
         m.letterboxdUrl,
         m.createdAt.slice(0, 10),
+        episodesSeen.get(m.id)?.size,
       ];
     });
   return toCsv(
@@ -141,6 +151,7 @@ export function moviesCsv(c: Collections): string {
       'IMDb id',
       'Letterboxd',
       'Added',
+      'Episodes watched',
     ],
     rows,
   );
@@ -149,7 +160,15 @@ export function moviesCsv(c: Collections): string {
 export function viewingsCsv(c: Collections): string {
   const movies = new Map(live(c.movies).map((m) => [m.id, m]));
   const viewings = sortViewings(live(c.viewings).filter((v) => movies.has(v.movieId)));
-  const rewatches = rewatchIds(viewings);
+  // Episodes count apart: watching one again is a rewatch of that episode, not of the show.
+  const rewatches = rewatchIds(viewings.filter((v) => !isEpisode(v)));
+  const seenEpisodes = new Set<string>();
+  for (const v of viewings) {
+    if (!isEpisode(v)) continue;
+    const key = `${v.movieId} ${epKey(epOf(v))}`;
+    if (seenEpisodes.has(key)) rewatches.add(v.id);
+    seenEpisodes.add(key);
+  }
   const rows = viewings.map((v) => {
     const m = movies.get(v.movieId)!;
     return [
@@ -169,6 +188,8 @@ export function viewingsCsv(c: Collections): string {
       v.stoppedAtEpisode,
       // A show's runtime is one episode's: its minutes are counted once episodes are logged.
       isShow(m) ? '' : minutesWatched(v, m) || '',
+      v.season,
+      v.episode,
       v.note,
     ];
   });
@@ -189,6 +210,8 @@ export function viewingsCsv(c: Collections): string {
       'Got to (season)',
       'Got to (episode)',
       'Minutes watched',
+      'Season',
+      'Episode',
       'Note',
     ],
     rows,

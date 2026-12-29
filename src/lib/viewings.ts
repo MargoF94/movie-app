@@ -224,7 +224,7 @@ function none(): StatusChange {
 }
 
 /** Without empty fields, so library.json stays tidy. */
-function tidy(v: Viewing): Viewing {
+export function tidy(v: Viewing): Viewing {
   const out: Record<string, unknown> = { ...v };
   for (const [k, value] of Object.entries(out)) if (value === undefined || value === '') delete out[k];
   return out as unknown as Viewing;

@@ -149,10 +149,11 @@ export type LinkRef =
   | { kind: 'imdb'; id: string }
   | { kind: 'tmdb'; id: number; words?: string }
   | { kind: 'tmdb-tv'; id: number; words?: string }
+  | { kind: 'tvmaze'; id: number; words?: string }
   | { kind: 'letterboxd'; slug: string; url: string }
   | { kind: 'letterboxd-short' };
 
-/** A link (or id) to a movie or TV show on Wikidata, Wikipedia, IMDb, TMDB or Letterboxd; undefined for anything else. */
+/** A link (or id) to a movie or TV show on Wikidata, Wikipedia, IMDb, TMDB, TVmaze or Letterboxd; undefined for anything else. */
 export function parseLink(input: string): LinkRef | undefined {
   const s = input.trim();
   let m = s.match(/^(Q\d+)$/i) ?? s.match(/wikidata\.org\/(?:wiki|entity)\/(Q\d+)/i);
@@ -165,6 +166,8 @@ export function parseLink(input: string): LinkRef | undefined {
     if (m[1].toLowerCase() === 'tv') return { kind: 'tmdb-tv', id: Number(m[2]), words };
     return { kind: 'tmdb', id: Number(m[2]), words };
   }
+  m = s.match(/tvmaze\.com\/shows\/(\d+)(?:\/([\w-]+))?/i);
+  if (m) return { kind: 'tvmaze', id: Number(m[1]), words: m[2]?.replace(/-/g, ' ') };
   if (/boxd\.it\//i.test(s)) return { kind: 'letterboxd-short' };
   m = s.match(/letterboxd\.com\/(?:[\w.-]+\/)?film\/([a-z0-9-]+)/i);
   if (m) {
@@ -387,7 +390,7 @@ export interface LinkResult {
   /** Set when the link couldn't be matched and a title search was done instead. */
   searchedFor?: string;
   message?: string;
-  keep: { tmdbId?: number; tmdbTvId?: number; imdbId?: string; letterboxdUrl?: string };
+  keep: { tmdbId?: number; tmdbTvId?: number; tvmazeId?: number; imdbId?: string; letterboxdUrl?: string };
 }
 
 /**
@@ -402,6 +405,14 @@ export async function lookupLink(ref: LinkRef, title?: string): Promise<LinkResu
       const words = title || ref.words;
       if (words) return { ...(await fallback(words)), keep: { tmdbTvId: ref.id } };
       return { results: [], keep: { tmdbTvId: ref.id }, message: 'Wikidata doesn’t know this TMDB link yet. Search by title, or type the show in.' };
+    }
+    case 'tvmaze': {
+      // Wikidata keeps TVmaze's number for most shows (P8600).
+      const ids = await searchIds(`haswbstatement:P8600=${ref.id}`, 5);
+      if (ids.length) return { results: await describe(ids, 'en'), keep: { tvmazeId: ref.id } };
+      const words = title || ref.words;
+      if (words) return { ...(await fallback(words)), keep: { tvmazeId: ref.id } };
+      return { results: [], keep: { tvmazeId: ref.id }, message: 'Wikidata doesn’t know this TVmaze link yet. Search by title, or type the show in.' };
     }
     case 'letterboxd-short':
       return {
@@ -499,6 +510,7 @@ export interface MovieDetails {
   collection?: { wikidataId: string; name: string; number?: number };
   tmdbId?: number;
   tmdbTvId?: number;
+  tvmazeId?: number;
   imdbId?: string;
   letterboxdUrl?: string;
   wikipediaUrl?: string;
@@ -673,6 +685,7 @@ export function parseMovie(movie: Entity, named: Map<string, Entity>, region?: s
 
   const tmdb = Number(text(best(movie, 'P4947')[0]?.mainsnak));
   const tmdbTv = Number(text(best(movie, 'P4983')[0]?.mainsnak));
+  const tvmaze = Number(text(best(movie, 'P8600')[0]?.mainsnak));
   const imdbId = best(movie, 'P345')
     .map((s) => text(s.mainsnak))
     .find((v) => v && /^tt\d+$/.test(v));
@@ -709,6 +722,7 @@ export function parseMovie(movie: Entity, named: Map<string, Entity>, region?: s
     collection,
     tmdbId: !show && Number.isInteger(tmdb) && tmdb > 0 ? tmdb : undefined,
     tmdbTvId: show && Number.isInteger(tmdbTv) && tmdbTv > 0 ? tmdbTv : undefined,
+    tvmazeId: show && Number.isInteger(tvmaze) && tvmaze > 0 ? tvmaze : undefined,
     imdbId,
     letterboxdUrl: slug && !show ? `https://letterboxd.com/film/${slug}/` : undefined,
     wikipediaUrl: enwiki ? wikipediaUrl('en', enwiki) : ownWiki && originalLanguage ? wikipediaUrl(originalLanguage, ownWiki) : undefined,

@@ -23,6 +23,10 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    tap is **Start watching**; how far you are (season and episode) goes in **Edit viewing**, and **Didn't
    finish** asks how far you got. The Library shows **Both**, **Movies** or **TV shows**; Stats and the
    yearly goal count movies only for now.
+   A show's **Seasons** come from [TVmaze](https://www.tvmaze.com/) (free, no key): tick each episode you
+   watch, or **Mark several** at once (a range, on a day or "I don't remember"). **Up next** has the next
+   episode with **Watched it today**. Ticking an episode starts the show, and its last episode marks a show
+   that has ended as watched. The list is kept on the device, so it works offline once seen.
 5. **Home** shows your pinned movies, what you're watching, this year's goal, the movies you watched in the
    last 12 months (newest first; **Show all** when there are more than 12), the ones you didn't finish (with
    how far you got), six picks from your watchlist (a new set each day), what you added lately, and what's in

@@ -234,7 +234,7 @@
   </section>
 
   <section class="card stack" aria-labelledby="details-h">
-    <h2 id="details-h">Movie details</h2>
+    <h2 id="details-h">Movie and TV show details</h2>
     <p class="flat small">
       Searching, links and posters use <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a>
       (Wikipedia’s free database of facts) and <a href="https://en.wikipedia.org/" target="_blank" rel="noopener noreferrer">Wikipedia</a>.
@@ -244,6 +244,10 @@
       Facts come from Wikidata, free for anyone to use (CC0). Movie summaries are the first paragraph of their Wikipedia
       article (CC BY-SA 4.0), credited on each movie. Posters belong to their studios and are shown from Wikipedia.
       If a movie is missing or wrong there, you can type it in or edit its details here.
+    </p>
+    <p class="flat small muted">
+      TV shows’ seasons and episodes come from <a href="https://www.tvmaze.com/" target="_blank" rel="noopener noreferrer">TVmaze</a>
+      (CC BY-SA 4.0), credited on each show. It’s sent only a show’s TVmaze or IMDb number, or its title.
     </p>
   </section>
 

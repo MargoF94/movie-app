@@ -84,6 +84,8 @@ describe('parseLink', () => {
     });
     expect(parseLink('https://www.themoviedb.org/movie/900001')).toEqual({ kind: 'tmdb', id: 900001, words: undefined });
     expect(parseLink('https://www.themoviedb.org/tv/900003-lantern-street')).toEqual({ kind: 'tmdb-tv', id: 900003, words: 'lantern street' });
+    expect(parseLink('https://www.tvmaze.com/shows/900003/lantern-street')).toEqual({ kind: 'tvmaze', id: 900003, words: 'lantern street' });
+    expect(parseLink('tvmaze.com/shows/82')).toEqual({ kind: 'tvmaze', id: 82, words: undefined });
     expect(parseLink('https://www.themoviedb.org/ja-JP/tv/900003')).toEqual({ kind: 'tmdb-tv', id: 900003, words: undefined });
   });
 
@@ -225,6 +227,7 @@ describe('TV shows', () => {
       runtimeMinutes: 50,
       countries: ['JP'],
       tmdbTvId: 900003,
+      tvmazeId: 900003,
       imdbId: 'tt9000003',
     });
     expect(show.creators.map((p) => [p.name, p.altNames])).toEqual([['Haru Sato', ['佐藤春']]]);
@@ -234,7 +237,7 @@ describe('TV shows', () => {
     expect(show.letterboxdUrl).toBeUndefined();
     // A movie has no creators or seasons.
     const movie = parseMovie(ORBIT, namedMap());
-    expect([movie.creators, movie.seasonCount, movie.endYear, movie.tmdbTvId]).toEqual([[], undefined, undefined, undefined]);
+    expect([movie.creators, movie.seasonCount, movie.endYear, movie.tmdbTvId, movie.tvmazeId]).toEqual([[], undefined, undefined, undefined, undefined]);
   });
 
   it('asks for its creators’ names', () => {
@@ -273,6 +276,18 @@ describe('TV shows', () => {
     const words = await lookupLink({ kind: 'tmdb-tv', id: 999999, words: 'lantern street' });
     expect(words.searchedFor).toBe('lantern street');
     expect(words.keep).toEqual({ tmdbTvId: 999999 });
+  });
+
+  it('finds a TV show from its TVmaze link, and keeps the TVmaze number', async () => {
+    const calls = fake({ search: (q) => (q.startsWith('haswbstatement:P8600=900003 ') ? ['Q900003'] : []) });
+    const r = await lookupLink({ kind: 'tvmaze', id: 900003, words: 'lantern street' });
+    expect(calls[0].searchParams.get('srsearch')).toBe(`haswbstatement:P8600=900003 ${WORK_FILTER}`);
+    expect(r.results.map((c) => [c.wikidataId, c.kind])).toEqual([['Q900003', 'show']]);
+    expect(r.keep).toEqual({ tvmazeId: 900003 });
+    fake({ search: () => [] });
+    const none = await lookupLink({ kind: 'tvmaze', id: 999999 });
+    expect(none.results).toEqual([]);
+    expect(none.message).toBe('Wikidata doesn’t know this TVmaze link yet. Search by title, or type the show in.');
   });
 
   it('searches TV shows with the films: TMDB TV ids and TV series classes', () => {
