@@ -56,7 +56,13 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    people by any of their names, series, lists, genres and tags, and the words in your reviews and notes.
    Capitals and accents don't matter; words in spoilers are found but stay hidden. It works offline. When
    nothing matches, **Look for it to add it** looks the movie up online.
-16. **Settings → Backup and export:** download the whole library as one file, import it back, or export
+16. **Stats:** pick a period (this year, last year, the last 12 months, this month, all time or your own
+   dates) to see how many movies you watched, how many times (new and rewatched), the hours, the ones you
+   didn't finish and your average rating; a chart of each month (or day, or year), your ratings spread, your
+   most watched directors, actors, genres, countries, languages and decades, and where you watched. Tap a
+   column for its numbers; **Show table** lists them all. Names open their page, and the rest open those
+   movies in the Library.
+17. **Settings → Backup and export:** download the whole library as one file, import it back, or export
    movies and viewings as CSV for spreadsheets.
 
 New versions install themselves; **Settings → Check for updates** looks straight away.

@@ -7,9 +7,9 @@ script (English, Japanese, Russian…).
 
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
 phase 3 (Logging), people pages and the TMDB bookmark, phase 4 (Organising: lists, browsing, the diary and
-search), and on Home the movies watched in the last 12 months (asked for Dec 29, 2026), at
-https://margof94.github.io/movie-app/.
-Next: phase 5 (Stats, goals, Home), planned below.
+search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), and phase 5 step 1
+(Stats), at https://margof94.github.io/movie-app/.
+Next: phase 5 step 2 (the yearly goal), planned below.
 
 ---
 
@@ -490,6 +490,30 @@ What counts, the same on Stats, for the goal and on Home:
 - Every chart has **Show table** with the same numbers, which is also what screen readers get.
 - Logic in `stats.ts`, unit-tested with made-up viewings: periods, rewatches, hours, viewings without a day,
   in progress or stopped, ratings that day.
+- **As built (Dec 29, 2026):**
+  - `stats.ts` is pure: `PRESETS`, `presetPeriod`, `customPeriod` (drops days that don't exist, swaps a
+    reversed pair), `inPeriod`, `periodText` ("Jan 1 – Dec 29, 2026": up to today, unless it's all still to
+    come), `makeBuckets`, `computeStats`, `hoursText` (one decimal under 100 hours), `starLabel`. Last 12
+    months is the same window as Home's (Dec 30, 2025 – Dec 29, 2026 on Dec 29), so they agree; a test checks.
+  - Rewatches are worked out over every viewing, not only the period's, so a rewatch in March stays one when
+    the period starts in March. A movie's rating in a period is the latest rating given that day within it,
+    else the one it has now; ratings are rounded to halves and kept from ½ to 5.
+  - The page (`StatsPage`, `#/stats`): the period's buttons, kept in the address (`?p=last-year`;
+    `?p=custom&from=…&to=…` with two date fields), so Back and reloading return to it; "Showing …" under them.
+    Five numbers (Movies watched large), a note for viewings without a day and for movies without a running
+    time, then the charts and lists.
+  - Watched each month: a column a day for up to 62 days, a month for up to two years, then a year; new and
+    rewatches stacked, the highest labelled. Labels under the columns are only shown where they fit without
+    touching; on a phone they turn into one letter ("J F M…", with each January's year over a year's span).
+  - The charts (`charts/ColumnChart`) are drawn for the eyes only (hidden from screen readers): a column's
+    numbers show when pointed at with a mouse, or tapped (a second tap or a tap elsewhere hides them); for the
+    keyboard and screen readers, a hidden slider steps through the columns ("January 2026: 1 new, 0
+    rewatch"). Each has **Show table**. Colours: `--series-1` (violet, new) and `--series-2` (amber,
+    rewatch), checked for colour blindness and contrast in both themes.
+  - Top lists (`charts/BarList`) print every number at the bar's end, so they need no table: each row is a
+    link (44 px), to a person's page or to the Library filtered by that genre, country, language or decade,
+    with `&year=2026` for a calendar year (the Library's Year watched) or `&show=watched` for other periods.
+    Where: places, then streaming services, TV channels and cinemas, with names in any capitals grouped.
 
 **Step 2: the yearly goal**
 - A goal for a year: a number of movies, and hours if I like. Each year has its own (`goals`, synced).

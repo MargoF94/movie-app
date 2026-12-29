@@ -76,5 +76,5 @@ export function ratingText(v: number | undefined): string {
   if (!v) return 'Not rated';
   const whole = Math.floor(v);
   const text = `${whole || ''}${v % 1 ? '½' : ''}`;
-  return `${text} ${v === 1 ? 'star' : 'stars'}`;
+  return `${text} ${v <= 1 ? 'star' : 'stars'}`;
 }

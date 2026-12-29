@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import ComingSoon from './components/ComingSoon.svelte';
   import Icon from './components/Icon.svelte';
   import SyncBadge from './components/SyncBadge.svelte';
   import { checkForUpdate } from './lib/appUpdate';
@@ -25,6 +24,7 @@
   import SearchPage from './pages/SearchPage.svelte';
   import SeriesPage from './pages/SeriesPage.svelte';
   import Settings from './pages/Settings.svelte';
+  import StatsPage from './pages/StatsPage.svelte';
 
   let loadError = $state('');
 
@@ -156,7 +156,7 @@
     {:else if seg[0] === 'diary'}
       <DiaryPage />
     {:else if seg[0] === 'stats'}
-      <ComingSoon title="Stats" icon="chart" text="Movies and hours watched for any period, your ratings, top directors and actors, and your yearly goal." />
+      <StatsPage />
     {:else if seg[0] === 'search'}
       <SearchPage />
     {:else}

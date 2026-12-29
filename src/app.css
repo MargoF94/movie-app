@@ -22,6 +22,11 @@
   --ok-soft: #dfe9e2;
   --warn: #7c5f26;
   --danger: #9b3c3c;
+  /* Charts (Stats). Series colours checked for colour blindness and contrast on --surface. */
+  --series-1: #6750a4;
+  --series-2: #b0672a;
+  --chart-grid: #e3e0e7;
+  --chart-axis: #c4bfca;
   --shadow: 0 1px 2px rgb(24 20 30 / 0.06), 0 2px 8px rgb(24 20 30 / 0.06);
   --radius: 10px;
   --radius-sm: 6px;
@@ -51,6 +56,10 @@
     --ok-soft: #1f2d25;
     --warn: #d0ab64;
     --danger: #e09595;
+    --series-1: #9380d0;
+    --series-2: #c47f3f;
+    --chart-grid: #2c2a31;
+    --chart-axis: #45414b;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 2px 8px rgb(0 0 0 / 0.35);
     color-scheme: dark;
   }
@@ -73,6 +82,10 @@
   --ok-soft: #1f2d25;
   --warn: #d0ab64;
   --danger: #e09595;
+  --series-1: #9380d0;
+  --series-2: #c47f3f;
+  --chart-grid: #2c2a31;
+  --chart-axis: #45414b;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 2px 8px rgb(0 0 0 / 0.35);
   color-scheme: dark;
 }
