@@ -8,11 +8,13 @@
   import { db } from '../lib/db';
   import {
     allEpisodes,
+    changedElsewhere,
     epKey,
     epOfInfo,
     epText,
     markedMessage,
     nextEpisode,
+    sameEp,
     seasonRows,
     seenKeys,
     type EpisodeInfo,
@@ -110,8 +112,10 @@
     const on = box.checked;
     if (!sync.settled) await sync.fresh();
     if (on) {
-      const r = await library.markEpisodes(movie, [ep], { date: today(), list });
+      // A box is ticked only for an episode not watched yet; another device may have ticked it meanwhile.
+      const r = await library.markEpisodes(movie, [ep], { date: today(), list, skipSeen: true });
       if (r) tell(r, `Marked ${epText(ep)} as watched today`);
+      else toasts.show(`Another device had already ticked ${epText(ep)}.`, 'info');
     } else {
       const undo = await library.unmarkEpisode(movie, ep);
       if (undo) toasts.show(`Unticked ${epText(ep)}.`, 'info', undefined, { label: 'Undo', run: () => void undo() });
@@ -122,7 +126,11 @@
   async function watchedNext() {
     if (!next) return;
     const ep = epOfInfo(next);
-    if (!sync.settled) await sync.fresh();
+    if (!sync.settled) {
+      await sync.fresh();
+      // Another device may have moved on meanwhile: mark only what's still up next.
+      if (!next || !sameEp(epOfInfo(next), ep)) return toasts.show(changedElsewhere(movie.title, next), 'info');
+    }
     const r = await library.markEpisodes(movie, [ep], { date: today(), list });
     if (r) tell(r, `Marked ${epText(ep)} as watched today`);
   }

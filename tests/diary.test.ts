@@ -24,6 +24,57 @@ import type { Status } from '../src/lib/types';
 import { whereLine } from '../src/lib/viewings';
 import { movie, viewing } from './helpers';
 
+describe('a show’s episodes in the diary', () => {
+  const movies = new Map([movie('a', { title: 'Paper Fox' }), movie('s', { title: 'Lantern Street', kind: 'show' })].map((m) => [m.id, m]));
+  const movieOf = (id: string) => movies.get(id);
+  const at = (h: number) => `2026-12-20T${String(h).padStart(2, '0')}:00:00Z`;
+  const viewings = [
+    // The show, finished on Dec 20 (a finished viewing's day is the day it ended).
+    viewing('sv2', 's', { date: '2026-12-20', createdAt: at(2) }),
+    viewing('m1', 'a', { date: '2026-12-20', createdAt: at(9) }),
+  ];
+  const episodes = [
+    viewing('e2', 's', { date: '2026-12-18', season: 1, episode: 2, createdAt: at(3) }),
+    viewing('e1', 's', { date: '2026-12-18', season: 1, episode: 1, createdAt: at(3) }),
+    viewing('e3', 's', { date: '2026-12-19', season: 1, episode: 3, createdAt: at(4) }),
+    viewing('e5', 's', { date: '2026-12-20', season: 2, episode: 2, createdAt: at(8) }),
+    viewing('e4', 's', { date: '2026-12-20', season: 2, episode: 1, createdAt: at(7) }),
+    viewing('e6', 's', { date: '2026-12-22', season: 1, episode: 1, createdAt: at(10) }), // again
+    viewing('e7', 's', { season: 1, episode: 5, createdAt: at(5) }), // day not known
+    viewing('e8', 's', { season: 1, episode: 4, createdAt: at(5) }),
+    viewing('e9', 's', { date: '2026-12-19', season: 1, episode: 9, deleted: true }),
+  ];
+  const entries = diaryEntries(viewings, movieOf, episodes);
+  const day = (d: string) => entriesByDay(entries).get(d) ?? [];
+
+  it('has one entry a show a day, joined to the show’s own viewing when it ended that day', () => {
+    expect(entries.map((e) => [e.viewing.id, e.episodes.map((v) => v.id), e.episodesOnly])).toEqual([
+      ['e7', ['e8', 'e7'], true], // logged together: the first by id stands for them
+      ['e1', ['e1', 'e2'], true],
+      ['e3', ['e3'], true],
+      ['sv2', ['e4', 'e5'], false],
+      ['m1', [], false],
+      ['e6', ['e6'], true],
+    ]);
+    expect(day('2026-12-20').map((e) => e.viewing.id)).toEqual(['sv2', 'm1']);
+    // Watching an episode again: a rewatch, when all of the day's are.
+    expect(entries.find((e) => e.viewing.id === 'e6')!.rewatch).toBe(true);
+    expect(entries.find((e) => e.viewing.id === 'e1')!.rewatch).toBe(false);
+  });
+
+  it('counts episodes apart from what was watched to the end', () => {
+    expect(countText(day('2026-12-18'))).toBe('2 episodes');
+    expect(countText(day('2026-12-20'))).toBe('2 watched · 2 episodes');
+    expect(countText(entries)).toBe('2 watched · 8 episodes');
+  });
+
+  it('leaves episodes out without the show', () => {
+    expect(diaryEntries(viewings, (id) => (id === 'a' ? movies.get(id) : undefined), episodes).map((e) => e.viewing.id)).toEqual(['m1']);
+    // Episode viewings passed as viewings stay out: they come apart.
+    expect(diaryEntries([...viewings, ...episodes], movieOf).map((e) => e.viewing.id)).toEqual(['sv2', 'm1']);
+  });
+});
+
 describe('days and months', () => {
   it('knows a real day', () => {
     expect(isDay('2026-12-29')).toBe(true);
@@ -93,6 +144,7 @@ describe('what the diary shows', () => {
   const entries = diaryEntries(viewings, movieOf);
 
   it('has finished and stopped viewings of movies in the library, with rewatches marked', () => {
+    expect(entries.every((e) => !e.episodes.length && !e.episodesOnly)).toBe(true);
     expect(entries.map((e) => e.viewing.id)).toEqual(['v5', 'v1', 'v3', 'v2', 'v8']);
     expect(entries.find((e) => e.viewing.id === 'v2')!.rewatch).toBe(true);
     expect(entries.find((e) => e.viewing.id === 'v1')!.rewatch).toBe(false);

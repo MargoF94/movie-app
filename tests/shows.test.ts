@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countText, isShow, kindWord, ofKind, progressText, progressWords, sizeText, yearsText } from '../src/lib/shows';
+import { countText, countWords, isShow, kindWord, ofKind, progressText, progressWords, sizeText, yearsText } from '../src/lib/shows';
 import { movie, viewing } from './helpers';
 
 const show = (fields = {}) => movie('s', { kind: 'show', title: 'Lantern Street', ...fields });
@@ -73,5 +73,12 @@ describe('counting movies and shows', () => {
     expect(countText([movie('a'), show(), show()])).toBe('1 movie, 2 TV shows');
     expect(countText([])).toBe('0 movies');
     expect(countText([], 'show')).toBe('0 TV shows');
+  });
+
+  it('names each kind from how many there are', () => {
+    expect(countWords(2, 1)).toBe('2 movies, 1 TV show');
+    expect(countWords(0, 3)).toBe('3 TV shows');
+    expect(countWords(1, 0)).toBe('1 movie');
+    expect(countWords(0, 0)).toBe('0 movies');
   });
 });

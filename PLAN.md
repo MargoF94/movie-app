@@ -8,10 +8,9 @@ script (English, Japanese, Russian…).
 Status: **phases 1 (Foundation) and 2 (Adding) built and live, plus statuses** (asked for Dec 22, 2026), and
 phase 3 (Logging), people pages and the TMDB bookmark, phase 4 (Organising: lists, browsing, the diary and
 search), on Home the movies watched in the last 12 months (asked for Dec 29, 2026), phase 5 (Stats, the
-yearly goal, a Home I choose) and steps 1 and 2 of phase 6 (TV shows in the library; seasons and episodes,
-from TVmaze), at https://margof94.github.io/movie-app/.
-Next: phase 6 step 3, TV across the app (diary, Stats, Home, people), then phase 7, the imports from
-Letterboxd and IMDb; both planned below.
+yearly goal, a Home I choose) and phase 6 (TV shows: in the library; seasons and episodes, from TVmaze; and
+across the app: diary, Stats, Home, people), at https://margof94.github.io/movie-app/.
+Next: phase 7, the imports from Letterboxd and IMDb, planned below.
 
 ---
 
@@ -637,8 +636,8 @@ three steps, each published on its own.
 - **Chosen (Dec 29, 2026): TVmaze.** As built (Dec 29, 2026):
   - Data (schema 5): an episode watched is a viewing with `season` and `episode`; a show keeps `tvmazeId`
     (Wikidata's P8600, or found once) and `seasons` (`[{ number, episodes }]`). Episodes stay out of the
-    show's status, its viewings list, the diary, Home, Stats and person pages until step 3 (`library.viewings`
-    leaves them out; `library.episodeViewings` has them). The CSVs: viewings gain Season and Episode (a
+    show's status and its viewings list (`library.viewings` leaves them out; `library.episodeViewings` has
+    them); step 3 brings them to the diary, Home and Stats. The CSVs: viewings gain Season and Episode (a
     rewatched episode is a rewatch of that episode only); movies gain Episodes watched.
   - TVmaze (`tvmaze.ts`): found by its number, else the IMDb id (`/lookup/shows`), else an exact title and
     first year (`/search/shows`, only when one show matches); then `/shows/{id}?embed[]=seasons&embed[]=episodes`,
@@ -662,6 +661,24 @@ three steps, each published on its own.
 - Stats: Movies, TV shows or both (as Reading Log's Books / Fics): episodes watched, shows finished, hours.
 - Home: Currently watching shows the next episode. People's pages list their shows too.
 - The yearly goal stays about movies (a TV goal could come later).
+- **As built (Dec 30, 2026):**
+  - Diary (`diary.ts`): a show's episodes on a day make one entry ("Season 1, episodes 1–4, 6", with the
+    episode's title when there's one), joined to the show's own viewing when that ended the same day (then
+    marked Finished). Episodes alone have no Edit (they're ticked on the show's page) and count apart in the
+    month ("2 watched · 8 episodes"). An entry is a rewatch only when every episode in it was seen before.
+  - Stats (`stats.ts`, `?type=movie|show`, buttons Both / Movies / TV shows once there's a show): Movies
+    watched and Times watched stay movies only; TV adds Episodes watched (from N TV shows), TV shows finished
+    and an **Episodes watched each month** chart (new and rewatched episodes, its own axis). Hours add each
+    episode at the show's episode length; notes say when a show has no episode length, or was finished with
+    no episodes ticked. Ratings, Most watched (with Creators) and Where you watched follow the choice. The
+    goal shows only with movies in view.
+  - Home: Currently watching shows a show's next episode ("Next: season 2, episode 1 · Fog", from TVmaze's
+    list kept on the device, else numbered from the show's seasons) with **Watched** beside it.
+  - People: the list counts shows apart ("2 movies, 1 TV show"); person pages already listed shows.
+  - Years watched (Library filter, Browse) and the Library's "date watched" sort count episodes' days.
+  - Found while building: after waiting for the latest from GitHub, ticking an episode could log it again if
+    another device had ticked it meanwhile. Watched (Home, show page) now marks only what's still up next,
+    and a tick box skips an episode already ticked, each saying so.
 
 **Built how**
 - Shows are records in `movies` with `kind: 'show'` (none = a movie), as Reading Log keeps books and fics in

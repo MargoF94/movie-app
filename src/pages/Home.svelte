@@ -3,10 +3,13 @@
   import HomeCustomize from '../components/HomeCustomize.svelte';
   import Icon from '../components/Icon.svelte';
   import Poster from '../components/Poster.svelte';
+  import { db } from '../lib/db';
+  import { allEpisodes, changedElsewhere, epOfInfo, epText, markedMessage, nextEpisode, sameEp, type EpisodeInfo, type EpisodeList } from '../lib/episodes';
   import { didntFinish, homeLayout, stoppedLine, watchedLately, watchlistPicks, type HomeSectionId } from '../lib/home';
-  import { countText, progressText } from '../lib/shows';
+  import { countText, isShow, progressOf, progressText } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
+  import { toasts } from '../lib/toast.svelte';
   import type { Movie, Status, Viewing } from '../lib/types';
   import { formatDate, today } from '../lib/util';
   import { activeViewing } from '../lib/viewings';
@@ -41,11 +44,47 @@
   // Six from the watchlist: a new set each day.
   const picks = $derived(watchlistPicks(library.movies, (m) => library.status(m.id) === 'want' && !pinnedIds.has(m.id), now));
 
-  /** “Since Dec 20, 2026, up to 40 of 108 min”; for a show, “…, up to season 2, episode 5”. */
-  function progress(m: Movie, v: Viewing): string {
+  /**
+   * “Since Dec 20, 2026, up to 40 of 108 min”; for a show, “…, up to season 2, episode 5”, or just
+   * “Since Dec 20, 2026” when its next episode is shown under it.
+   */
+  function progress(m: Movie, v: Viewing, next?: EpisodeInfo): string {
     const since = v.date ? `Since ${formatDate(v.date)}` : 'Started';
-    const far = progressText(v, m, true);
+    const far = next ? undefined : progressText(v, m, true);
     return far ? `${since}, up to ${far}` : since;
+  }
+
+  // A show's next episode: from its list kept on the device (with its title and the day it airs),
+  // else numbered from the show's seasons. Watched marks it as watched today, as on the show's page.
+  const listIds = $derived(
+    [...new Set(watching.filter((w) => isShow(w.movie) && w.movie.tvmazeId).map((w) => w.movie.tvmazeId!))].sort((a, b) => a - b).join(','),
+  );
+  let lists = $state.raw(new Map<number, EpisodeList>());
+  $effect(() => {
+    const ids = listIds ? listIds.split(',').map(Number) : [];
+    db.episodeLists
+      .bulkGet(ids)
+      .then((found) => {
+        if (listIds === ids.join(',')) lists = new Map(found.filter((l) => !!l).map((l) => [l.tvmazeId, l]));
+      })
+      .catch(() => {});
+  });
+  const listOf = (m: Movie) => (m.tvmazeId ? lists.get(m.tvmazeId) : undefined);
+  const nextOf = (m: Movie, v: Viewing) => (isShow(m) ? nextEpisode(allEpisodes(m, listOf(m)), progressOf(v)) : undefined);
+  const aired = (e: EpisodeInfo) => !e.airdate || e.airdate <= today();
+
+  async function watchedNext(m: Movie, e: EpisodeInfo) {
+    const ep = epOfInfo(e);
+    if (!sync.settled) {
+      await sync.fresh();
+      // Another device may have moved on meanwhile: mark only what's still up next.
+      const show = library.movie(m.id);
+      const v = show && activeViewing(library.viewingsOf(show.id));
+      const now = show && v ? nextOf(show, v) : undefined;
+      if (!now || !sameEp(epOfInfo(now), ep)) return toasts.show(changedElsewhere(m.title, now), 'info');
+    }
+    const r = await library.markEpisodes(m, [ep], { date: today(), list: listOf(m) });
+    if (r) toasts.show(markedMessage(`Marked ${epText(ep)} as watched today`, m.title, r), 'info', undefined, { label: 'Undo', run: () => void r.undo() });
   }
   /** Under a pinned poster: what it is to me now. */
   const PINNED_NOTE: Record<Status, string> = { want: 'On watchlist', watching: 'Watching', watched: 'Watched', stopped: 'Didn’t finish', none: '' };
@@ -125,14 +164,27 @@
             </div>
             <ul class="watching">
               {#each watching.slice(0, 4) as { movie: m, viewing: v } (m.id)}
+                {@const next = nextOf(m, v)}
                 <li>
                   <a href="#/movie/{m.id}">
                     <Poster movie={m} width="64px" />
                     <span class="what">
                       <span class="name">{m.title}</span>
-                      <span class="small muted">{progress(m, v)}</span>
+                      <!-- No space before the blocks: a movie's row ends with its progress. -->
+                      <span class="small muted">{progress(m, v, next)}</span>{#if next}<span class="small upnext"
+                          >Next: {epText(epOfInfo(next))}{next.name ? ` · ${next.name}` : ''}{aired(next) ? '' : `, airs ${formatDate(next.airdate!)}`}</span
+                        >{/if}
                     </span>
-                  </a>
+                  </a>{#if next && aired(next)}
+                    <button
+                      type="button"
+                      class="btn small watched-next"
+                      aria-label="Watched {epText(epOfInfo(next))} of “{m.title}” today"
+                      onclick={() => watchedNext(m, next)}
+                    >
+                      <Icon name="checkCircle" size={16} /> Watched
+                    </button>
+                  {/if}
                 </li>
               {/each}
             </ul>
@@ -344,20 +396,35 @@
     }
   }
 
-  .watching a {
+  /* The card is the row: the link, and for a show its Watched button beside it. */
+  .watching li {
     display: flex;
     align-items: center;
-    gap: 0.8rem;
-    color: var(--text);
-    text-decoration: none;
+    gap: 0.5rem;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     padding: 0.5rem;
   }
 
-  .watching a:hover {
-    border-color: var(--accent);
+  @media (hover: hover) {
+    .watching li:hover {
+      border-color: var(--accent);
+    }
+  }
+
+  .watching a {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .watched-next {
+    flex: none;
   }
 
   .what {

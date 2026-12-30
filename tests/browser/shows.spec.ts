@@ -3,7 +3,7 @@
 // shows and movies only (tests/fixtures/wikidata.ts and sample-library.json); nothing real is contacted.
 import { expect, test, type Page } from '@playwright/test';
 import { ORBIT_SUMMARY, type FakeWiki } from '../fixtures/wikidata';
-import { fakeWiki, importSample, phone, smallTargets, toast, watchErrors } from './helpers';
+import { fakeGitHub, fakeWiki, importSample, phone, smallTargets, toast, watchErrors } from './helpers';
 
 const WIKI: FakeWiki = {
   search: (q) => (/lantern/i.test(q) ? ['Q900003', 'Q900002'] : q.startsWith('haswbstatement:P4983=900003 ') ? ['Q900003'] : []),
@@ -59,7 +59,7 @@ test('finds a TV show, adds it as currently watching, and keeps how far I am', a
   await page.goto('./#/stats?period=all');
   await expect(page.locator('dl.numbers')).toContainText('Movies watched');
   const before = await statNumbers(page);
-  await expect(page.getByText('Stats count movies only for now')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Movies or TV shows' })).toHaveCount(0);
 
   const seen = await fakeWiki(page, WIKI);
   await page.goto('./#/add');
@@ -160,14 +160,20 @@ test('finds a TV show, adds it as currently watching, and keeps how far I am', a
   await expect(created.getByRole('link', { name: /Lantern Street/ })).toContainText('TV show · 2019–2023');
   await expect(main).toContainText('1 TV show in your library');
 
-  // Finishing it today; Stats still count movies only, and say so.
+  // Finishing it today: Stats count it as a show; Movies alone are as before.
   await page.goto(`./#/movie/${id}`);
   await main.getByRole('button', { name: 'Finished it today' }).click();
   await expect(toast(page, 'Marked as watched today.')).toBeVisible();
   await expect(main.getByRole('button', { name: 'Status: Watched' })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Watch it again' })).toBeVisible();
   await page.goto('./#/stats?period=all');
-  await expect(page.getByText('Stats count movies only for now. TV shows will join them later.')).toBeVisible();
+  const kinds = page.getByRole('group', { name: 'Movies or TV shows' });
+  await expect(kinds.getByRole('button', { name: 'Both' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('dl.numbers')).toContainText('TV shows finished');
+  // Finished without ticking its episodes: no hours, and it says so.
+  await expect(page.getByText('1 TV show you finished has no episodes ticked, so it adds no hours.')).toBeVisible();
+  await kinds.getByRole('button', { name: 'Movies' }).click();
+  await expect(page.locator('dl.numbers')).not.toContainText('TV shows finished');
   expect(await statNumbers(page)).toBe(before);
 
   // Only Wikimedia was asked.
@@ -426,5 +432,191 @@ test('a show TVmaze doesn’t have, and being offline, are said plainly', async 
   await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Moonlight Ferry' })).toBeVisible();
   await expect(seasons).toContainText('You’re offline. The episode list appears when you’re back online.');
   await context.setOffline(false);
+  expect(errors).toEqual([]);
+});
+
+/** Adds the made-up show and marks its episodes 1 and 2 as watched on Dec 20. */
+async function watchedTwo(page: Page) {
+  await page.goto('./#/add');
+  await searchFor(page, 'https://www.themoviedb.org/tv/900003-lantern-street');
+  await page.getByRole('region', { name: 'Lantern Street' }).getByRole('button', { name: 'Want to watch' }).click();
+  await toast(page, 'Added “Lantern Street” to your watchlist.').getByRole('button', { name: 'Open' }).click();
+  const main = page.getByRole('main');
+  // Episodes 1 and 2 on Dec 20.
+  await main.getByRole('region', { name: 'Seasons' }).getByRole('button', { name: 'Mark several' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Mark episodes as watched' });
+  await sheet.getByLabel('To', { exact: true }).selectOption('1:2');
+  await sheet.getByLabel('Another day').check();
+  await sheet.getByLabel('Day', { exact: true }).fill('2026-12-20');
+  await sheet.getByRole('button', { name: 'Mark 2 episodes' }).click();
+  await expect(toast(page, 'Marked 2 episodes as watched on Dec 20, 2026, and “Lantern Street” as currently watching.')).toBeVisible();
+}
+
+const watchingRow = (page: Page) =>
+  page.getByRole('region', { name: 'Currently watching' }).getByRole('listitem').filter({ hasText: 'Lantern Street' });
+
+test('a show’s episodes on Home, in the diary, in Stats and in the People list', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await page.clock.setFixedTime(new Date('2026-12-29T12:00:00Z'));
+  await importSample(page);
+  const seen = await fakeWiki(page, WITH_EPISODES);
+  await watchedTwo(page);
+  const main = page.getByRole('main');
+
+  // Home: the next episode, with its title, and one tap to watch it.
+  await page.getByRole('navigation').getByRole('link', { name: 'Home' }).filter({ visible: true }).click();
+  const row = watchingRow(page);
+  await expect(row).toContainText('Since Dec 20, 2026');
+  await expect(row).toContainText('Next: season 1, episode 3 · Last Tram');
+  await expect(row).not.toContainText('up to');
+  const watched = row.getByRole('button', { name: 'Watched season 1, episode 3 of “Lantern Street” today' });
+  await watched.click();
+  const marked = toast(page, 'Marked season 1, episode 3 as watched today.');
+  await expect(marked).toBeVisible();
+  await expect(row).toContainText('Next: season 2, episode 1 · Fog');
+  await marked.getByRole('button', { name: 'Undo' }).click();
+  await expect(row).toContainText('Next: season 1, episode 3 · Last Tram');
+  await watched.click();
+  await expect(row).toContainText('Next: season 2, episode 1 · Fog');
+  await checkControls(page);
+  if (info.project.name === 'phone-dark') {
+    await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15000 });
+    await page.screenshot({ path: info.outputPath('home-next.png') });
+  }
+
+  // The diary: the episodes on their days, one entry a show a day.
+  await page.goto('./#/diary?d=2026-12-20');
+  await expect(page.getByRole('gridcell', { name: 'Sunday, December 20, 1 TV show' })).toBeVisible();
+  const dec20 = page.getByRole('region', { name: 'Sunday, December 20' });
+  const entry = dec20.getByRole('listitem').filter({ hasText: 'Lantern Street' });
+  await expect(entry).toContainText('Season 1, episodes 1, 2');
+  // Episodes are changed on the show's page: nothing to edit here.
+  await expect(entry.getByRole('button')).toHaveCount(0);
+  await expect(page.locator('.count')).toHaveText('3 episodes');
+  await page.getByRole('button', { name: 'Today' }).click();
+  const today = page.getByRole('region', { name: 'Tuesday, December 29 · Today' });
+  await expect(today.getByRole('listitem').filter({ hasText: 'Lantern Street' })).toContainText('Season 1, episode 3 · Last Tram');
+  await checkControls(page);
+  if (info.project.name === 'phone-dark') await page.screenshot({ path: info.outputPath('diary-episodes.png'), fullPage: true });
+  await page.goto('./#/diary?view=list');
+  const december = page.getByRole('region', { name: 'December 2026' });
+  await expect(december).toContainText('3 episodes');
+  await expect(december.getByRole('listitem').filter({ hasText: 'Lantern Street' })).toHaveCount(2);
+
+  // Stats: both, then TV shows alone (no goal: it's about movies), then movies alone.
+  await page.goto('./#/stats');
+  const kinds = page.getByRole('group', { name: 'Movies or TV shows' });
+  const numbers = page.locator('dl.numbers');
+  await expect(numbers).toContainText('Episodes watched 3 from 1 TV show');
+  await expect(numbers).toContainText('Movies watched');
+  const episodesChart = main.locator('figure.chart').filter({ has: page.getByRole('heading', { name: 'Episodes watched each month', exact: true }) });
+  await expect(episodesChart).toBeVisible();
+  await expect(main.locator('figure.chart').filter({ has: page.getByRole('heading', { name: 'Movies watched each month', exact: true }) })).toBeVisible();
+  await expect(page.getByRole('region', { name: '2026 goal' })).toBeVisible();
+  await kinds.getByRole('button', { name: 'TV shows' }).click();
+  await expect(page).toHaveURL(/type=show/);
+  await expect(numbers).not.toContainText('Movies watched');
+  await expect(numbers).toContainText('Episodes watched 3');
+  await expect(page.getByRole('region', { name: '2026 goal' })).toHaveCount(0);
+  await expect(main.locator('section.bars').filter({ has: page.getByRole('heading', { name: 'Creators', exact: true }) })).toContainText('Haru Sato');
+  await checkControls(page);
+  if (info.project.name === 'phone-dark') await page.screenshot({ path: info.outputPath('stats-tv.png'), fullPage: true });
+  await kinds.getByRole('button', { name: 'Movies' }).click();
+  await expect(numbers).not.toContainText('Episodes watched');
+  await expect(episodesChart).toHaveCount(0);
+
+  // The People list counts the show apart.
+  await page.goto('./#/people');
+  await expect(main.getByRole('link', { name: /^Haru Sato/ })).toContainText('1 TV show');
+  expect(seen.elsewhere).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+type Repo = Awaited<ReturnType<typeof fakeGitHub>>;
+const episodesIn = (text: string) => (JSON.parse(text).viewings as Record<string, unknown>[]).filter((v) => v.season && !v.deleted);
+
+/** Another device ticks episodes of the made-up show at `at`, and moves the show on (or finishes it). */
+function otherDevice(repo: Repo, at: string, eps: [number, number][], finished = false) {
+  const theirs = JSON.parse(repo.file!.text);
+  const show = theirs.movies.find((m: { title: string }) => m.title === 'Lantern Street');
+  const watching = theirs.viewings.find((v: Record<string, unknown>) => v.movieId === show.id && v.outcome === 'watching');
+  const [season, episode] = eps[eps.length - 1];
+  Object.assign(watching, { stoppedAtSeason: season, stoppedAtEpisode: episode, updatedAt: at });
+  if (finished) {
+    for (const k of ['outcome', 'stoppedAtSeason', 'stoppedAtEpisode', 'stoppedAtMinutes']) delete watching[k];
+    watching.date = '2026-12-29';
+  }
+  for (const [season, episode] of eps)
+    theirs.viewings.push({ id: `other-${season}-${episode}`, movieId: show.id, date: '2026-12-29', season, episode, createdAt: at, updatedAt: at });
+  repo.file = { text: JSON.stringify(theirs), sha: repo.file!.sha + 1 };
+  return show.id as string;
+}
+
+/** Opens the app at `time` (as on a phone taken out of a pocket), with GitHub slow to answer. */
+async function openWithGitHubSlow(page: Page, repo: Repo, time: string, url: string) {
+  await page.clock.setFixedTime(new Date(time));
+  const release = repo.hold();
+  await page.goto(url);
+  await page.reload();
+  return release;
+}
+
+test('marking episodes waits for the latest, and doesn’t mark again what another device marked', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.clock.setFixedTime(new Date('2026-12-29T12:00:00Z'));
+  const repo = await fakeGitHub(page);
+  await importSample(page);
+  await fakeWiki(page, WITH_EPISODES);
+  await watchedTwo(page);
+  await page.goto('./#/settings');
+  await page.getByLabel('GitHub user name').fill('someone');
+  await page.getByLabel('Access token', { exact: true }).fill('made-up-token');
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await expect(page.getByText('Sync is on.')).toBeVisible();
+  await expect.poll(() => (repo.file ? episodesIn(repo.file.text).length : 0)).toBe(2);
+  const main = page.getByRole('main');
+
+  // A tick box on the show's page: another device ticked episode 3 at 12:30; this one, opened at
+  // 13:00, still shows it unticked.
+  const id = otherDevice(repo, '2026-12-29T12:30:00.000Z', [[1, 3]]);
+  let release = await openWithGitHubSlow(page, repo, '2026-12-29T13:00:00Z', `./#/movie/${id}`);
+  const seasons = main.getByRole('region', { name: 'Seasons' });
+  const box = seasons.getByRole('checkbox', { name: /^Episode 3 Last Tram/ });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  release();
+  await expect(toast(page, 'Another device had already ticked season 1, episode 3.')).toBeVisible();
+  await expect(box).toBeChecked();
+
+  // Watched on Home: another device marked the next one at 13:30.
+  otherDevice(repo, '2026-12-29T13:30:00.000Z', [[2, 1]]);
+  release = await openWithGitHubSlow(page, repo, '2026-12-29T14:00:00Z', './');
+  const row = watchingRow(page);
+  await expect(row).toContainText('Next: season 2, episode 1 · Fog');
+  await row.getByRole('button', { name: 'Watched season 2, episode 1 of “Lantern Street” today' }).click();
+  release();
+  await expect(toast(page, 'Nothing was marked, because “Lantern Street” changed on another device. Up next is now season 2, episode 2.')).toBeVisible();
+  await expect(row).toContainText('Next: season 2, episode 2 · Home');
+
+  // Watched it today on the show's page: another device marked the last one at 14:30, finishing it.
+  otherDevice(repo, '2026-12-29T14:30:00.000Z', [[2, 2]], true);
+  release = await openWithGitHubSlow(page, repo, '2026-12-29T15:00:00Z', `./#/movie/${id}`);
+  await expect(seasons).toContainText('Season 2, episode 2 · Home');
+  await seasons.getByRole('button', { name: 'Watched it today' }).click();
+  release();
+  await expect(toast(page, 'Nothing was marked, because “Lantern Street” changed on another device.')).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Status: Watched' })).toBeVisible();
+
+  // Each episode is there once.
+  const once = (season: number, episode: number) =>
+    episodesIn(repo.file!.text)
+      .filter((v) => v.season === season && v.episode === episode)
+      .map((v) => v.id);
+  expect([once(1, 3), once(2, 1), once(2, 2)]).toEqual([['other-1-3'], ['other-2-1'], ['other-2-2']]);
+  await page.goto('./#/diary?d=2026-12-29');
+  await expect(page.locator('.count')).toHaveText('1 watched · 5 episodes');
+  await expect(page.getByRole('region', { name: 'Tuesday, December 29 · Today' }).getByRole('listitem')).toContainText(
+    'Season 1, episode 3; season 2, episodes 1, 2',
+  );
   expect(errors).toEqual([]);
 });

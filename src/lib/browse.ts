@@ -37,6 +37,8 @@ export const SORTS: { value: SortKey; label: string; first: string; reversed: st
 /** What the filters need to know beyond the movie itself. */
 export interface BrowseContext {
   viewingsOf(movieId: string): Viewing[];
+  /** A show's episodes watched: their days count as days it was watched (Year watched, Date watched). */
+  episodesOf?(movieId: string): Viewing[];
   genreName(id: string): string | undefined;
   tagName(id: string): string | undefined;
 }
@@ -49,8 +51,8 @@ export function valuesOf(m: Movie, key: FilterKey, ctx: BrowseContext): string[]
   switch (key) {
     case 'year':
       return unique(
-        viewings()
-          .filter((v) => isFinished(v) && v.date)
+        [...viewings().filter(isFinished), ...(ctx.episodesOf?.(m.id) ?? []).filter((v) => !v.deleted)]
+          .filter((v) => v.date)
           .map((v) => v.date!.slice(0, 4)),
       );
     case 'decade':
@@ -123,9 +125,10 @@ export function choices(movies: Movie[], key: FilterKey, filters: Filters, ctx: 
 /** "The", "A" and "An" don't count when sorting by title. */
 const sortTitle = (t: string) => t.replace(/^(the|an?)\s+/i, '');
 
-/** When it was last watched through: its day, then when it was logged ('' when never). */
+/** When it was last watched through (or a show's episode watched): its day, then when it was logged ('' when never). */
 function lastWatched(m: Movie, ctx: BrowseContext): string {
-  const v = sortViewings(ctx.viewingsOf(m.id).filter((x) => !x.deleted && isFinished(x))).at(-1);
+  const seen = [...ctx.viewingsOf(m.id).filter(isFinished), ...(ctx.episodesOf?.(m.id) ?? [])];
+  const v = sortViewings(seen.filter((x) => !x.deleted)).at(-1);
   return v ? `${v.date ?? ''}|${v.createdAt}` : '';
 }
 

@@ -11,7 +11,7 @@
 import type { Progress } from './shows';
 import type { Movie, SeasonCount, Viewing } from './types';
 import { newId } from './util';
-import { activeViewing, tidy, transition } from './viewings';
+import { activeViewing, sortViewings, tidy, transition } from './viewings';
 
 /** One episode as TVmaze lists it. */
 export interface EpisodeInfo {
@@ -222,6 +222,60 @@ export function unmarkEpisode(viewings: Viewing[], episodeViewings: Viewing[], e
 
 /** "season 2, episode 5", for messages and labels. */
 export const epText = (e: Ep): string => `season ${e.season}, episode ${e.episode}`;
+
+/**
+ * Said when Watched did nothing because, once the latest came from GitHub, the episode was no longer
+ * up next (another device moved the show on).
+ */
+export function changedElsewhere(title: string, next?: EpisodeInfo): string {
+  const then = next ? ` Up next is now ${epText({ season: next.season, episode: next.number })}.` : '';
+  return `Nothing was marked, because “${title}” changed on another device.${then}`;
+}
+
+/**
+ * Several episodes in words, in order: "Season 2, episode 5", "Season 1, episodes 1–4, 6",
+ * "Season 1, episodes 7, 8; season 2, episode 1". The same episode twice is said once.
+ */
+export function episodesText(eps: Ep[]): string {
+  const bySeason = new Map<number, number[]>();
+  for (const e of [...eps].sort(compareEp)) {
+    const list = bySeason.get(e.season) ?? [];
+    if (list.at(-1) !== e.episode) list.push(e.episode);
+    bySeason.set(e.season, list);
+  }
+  const parts = [...bySeason].map(([season, list]) => {
+    const runs: string[] = [];
+    for (let i = 0; i < list.length; ) {
+      let j = i;
+      while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++;
+      runs.push(j === i ? String(list[i]) : j === i + 1 ? `${list[i]}, ${list[j]}` : `${list[i]}–${list[j]}`);
+      i = j + 1;
+    }
+    return `season ${season}, ${list.length === 1 ? 'episode' : 'episodes'} ${runs.join(', ')}`;
+  });
+  const text = parts.join('; ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Episode viewings that watch an episode again: one of the same show, season and episode came
+ * before (by day, then when logged). Episodes count apart from the show's own viewings.
+ */
+export function episodeRewatchIds(episodeViewings: Viewing[]): Set<string> {
+  const out = new Set<string>();
+  const seen = new Set<string>();
+  for (const v of sortViewings(episodeViewings.filter((x) => !x.deleted && isEpisode(x)))) {
+    const key = `${v.movieId} ${epKey(epOf(v))}`;
+    if (seen.has(key)) out.add(v.id);
+    seen.add(key);
+  }
+  return out;
+}
+
+/** The titles in a kept episode list, by "season:episode" (only the episodes that have one). */
+export function namesOf(list: EpisodeList | undefined): Map<string, string> {
+  return new Map((list?.episodes ?? []).filter((e) => e.name).map((e) => [epKey(epOfInfo(e)), e.name!]));
+}
 
 /** " today", " yesterday", " on Dec 3, 2026", or nothing when the day isn't known (after "watched"). */
 export function dayWords(date: string | undefined, todayIs: string, yesterdayIs: string, format: (d: string) => string): string {

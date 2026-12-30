@@ -1,9 +1,11 @@
 // The diary: what I watched, by day and by month. A month as a calendar (weeks starting on the
 // day set in Settings) and a list by month, newest first. Finished and stopped viewings are in it;
-// viewings still in progress stay out until they end. All dates are plain local days (YYYY-MM-DD),
-// worked out in UTC so no time zone moves them.
+// viewings still in progress stay out until they end. A show's episodes are in it on their days, one
+// entry a show a day. All dates are plain local days (YYYY-MM-DD), worked out in UTC so no time
+// zone moves them.
+import { compareEp, epOf, episodeRewatchIds, isEpisode } from './episodes';
 import type { Movie, Status, Viewing } from './types';
-import { formatDate, normalize } from './util';
+import { formatDate, normalize, plural } from './util';
 import { isStopped, isWatching, rewatchIds, sortViewings } from './viewings';
 
 const DAY_MS = 86_400_000;
@@ -66,29 +68,56 @@ export const shortDay = (date: string): string => `${WEEKDAYS[weekday(date)].sli
 // ---- what's in it -----------------------------------------------------------------------------
 
 export interface DiaryEntry {
+  /** The movie's or show's own viewing that ended that day; for a show's episodes alone, the first of them logged. */
   viewing: Viewing;
   movie: Movie;
-  /** A finished viewing of the same movie came before. */
+  /** A finished viewing of the same movie came before; for episodes alone, every one of them was watched before. */
   rewatch: boolean;
   /** Stopped part way (Didn't finish). */
   stopped: boolean;
+  /** A show's episodes watched that day (or, without a day, those without one), in episode order. */
+  episodes: Viewing[];
+  /** Episodes alone: no viewing of the show itself ended that day, so there's no viewing to edit. */
+  episodesOnly: boolean;
 }
 
+/** One entry a show a day: the day, or '' without one. */
+const groupKey = (v: Viewing) => `${v.movieId}|${isDay(v.date) ? v.date : ''}`;
+const byEpisode = (list: Viewing[]) => [...list].sort((a, b) => compareEp(epOf(a), epOf(b)));
+
 /**
- * Finished and stopped viewings of movies in the library, oldest first. Viewings in progress stay
- * out until they end; rewatches are worked out from all of a movie's viewings.
+ * Finished and stopped viewings of movies and shows in the library, oldest first, and the episodes
+ * watched of each show: one entry a show a day, joined to the show's own viewing when that ended
+ * the same day. Viewings in progress stay out until they end; rewatches are worked out from all
+ * of a movie's viewings (and an episode's from that episode's).
  */
-export function diaryEntries(viewings: Viewing[], movieOf: (id: string) => Movie | undefined): DiaryEntry[] {
-  const live = viewings.filter((v) => !v.deleted);
+export function diaryEntries(viewings: Viewing[], movieOf: (id: string) => Movie | undefined, episodeViewings: Viewing[] = []): DiaryEntry[] {
+  const live = viewings.filter((v) => !v.deleted && !isEpisode(v));
   const rewatches = rewatchIds(live);
+  const episodes = episodeViewings.filter((v) => !v.deleted && isEpisode(v));
+  const again = episodeRewatchIds(episodes);
+  const groups = new Map<string, Viewing[]>();
+  for (const v of sortViewings(episodes)) {
+    const list = groups.get(groupKey(v));
+    if (list) list.push(v);
+    else groups.set(groupKey(v), [v]);
+  }
   const out: DiaryEntry[] = [];
   for (const v of sortViewings(live)) {
     if (isWatching(v)) continue;
     const movie = movieOf(v.movieId);
     if (!movie || movie.deleted) continue;
-    out.push({ viewing: v, movie, rewatch: rewatches.has(v.id), stopped: isStopped(v) });
+    const eps = groups.get(groupKey(v)) ?? [];
+    groups.delete(groupKey(v));
+    out.push({ viewing: v, movie, rewatch: rewatches.has(v.id), stopped: isStopped(v), episodes: byEpisode(eps), episodesOnly: false });
   }
-  return out;
+  for (const list of groups.values()) {
+    const movie = movieOf(list[0].movieId);
+    if (!movie || movie.deleted) continue;
+    out.push({ viewing: list[0], movie, rewatch: list.every((v) => again.has(v.id)), stopped: false, episodes: byEpisode(list), episodesOnly: true });
+  }
+  const order = new Map(sortViewings(out.map((e) => e.viewing)).map((v, i) => [v.id, i]));
+  return out.sort((a, b) => order.get(a.viewing.id)! - order.get(b.viewing.id)!);
 }
 
 function addTo(map: Map<string, DiaryEntry[]>, key: string, e: DiaryEntry) {
@@ -100,11 +129,17 @@ function addTo(map: Map<string, DiaryEntry[]>, key: string, e: DiaryEntry) {
 /** The day of an entry, when it has a real one. */
 const dayOf = (e: DiaryEntry): string | undefined => (isDay(e.viewing.date) ? e.viewing.date : undefined);
 
-/** "6 watched · 1 didn't finish", for a month or a day. */
+/** "6 watched · 1 didn't finish · 12 episodes", for a month or a day. */
 export function countText(entries: DiaryEntry[]): string {
-  const stopped = entries.filter((e) => e.stopped).length;
-  const watched = entries.length - stopped;
-  return [watched ? `${watched} watched` : '', stopped ? `${stopped} didn’t finish` : ''].filter(Boolean).join(' · ') || 'Nothing logged';
+  const own = entries.filter((e) => !e.episodesOnly);
+  const stopped = own.filter((e) => e.stopped).length;
+  const watched = own.length - stopped;
+  const episodes = entries.reduce((n, e) => n + e.episodes.length, 0);
+  return (
+    [watched ? `${watched} watched` : '', stopped ? `${stopped} didn’t finish` : '', episodes ? plural(episodes, 'episode') : '']
+      .filter(Boolean)
+      .join(' · ') || 'Nothing logged'
+  );
 }
 
 /** The message after logging a viewing: "Logged “Paper Fox” on Dec 20, 2026." */

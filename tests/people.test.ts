@@ -71,6 +71,13 @@ describe('everyone in the library', () => {
     expect(peopleIndex(list, new Set(['acted', 'other']), people)[0].person.id).toBe('x');
   });
 
+  it('counts their TV shows among their movies', () => {
+    const withShow = [...list, movie('series', { title: 'Lantern Street', kind: 'show', cast: [{ personId: 'y' }] })];
+    const y = peopleIndex(withShow, new Set(), people).find((r) => r.person.id === 'y')!;
+    expect([y.movies, y.shows]).toEqual([3, 1]);
+    expect(peopleIndex(list, new Set(), people).every((r) => r.shows === 0)).toBe(true);
+  });
+
   it('finds a name in any of its scripts, whatever the capitals', () => {
     expect(nameMatches(people.get('y')!, 'петро')).toBe(true);
     expect(nameMatches(people.get('y')!, 'PETROVA')).toBe(true);

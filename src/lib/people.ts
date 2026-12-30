@@ -1,5 +1,6 @@
 // A person's movies and TV shows in the library: by role, with counts and my average rating. Roles
 // come from the movies and shows (directorIds, creatorIds, writerIds, cast), never stored on the person.
+import { isShow } from './shows';
 import type { Movie, Person, Viewing } from './types';
 import { collator, normalize } from './util';
 import { isFinished } from './viewings';
@@ -70,6 +71,8 @@ export interface PersonRow extends PersonStats {
   person: Person;
   /** Their roles in my movies, in the usual order. */
   roles: Role[];
+  /** Of their `movies`, how many are TV shows. */
+  shows: number;
 }
 
 /**
@@ -101,6 +104,7 @@ export function peopleIndex(movies: Movie[], watched: Set<string>, people: Map<s
       person,
       roles: ROLES.filter((r) => f.roles.has(r)),
       movies: list.length,
+      shows: list.filter(isShow).length,
       watched: list.filter((m) => watched.has(m.id)).length,
       ...ratingsOf(list),
     });

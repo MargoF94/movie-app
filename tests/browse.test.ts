@@ -98,6 +98,28 @@ describe('sorting', () => {
   });
 });
 
+describe('a show’s episodes', () => {
+  const show = movie('s', { title: 'Lantern Street', kind: 'show', createdAt: '2026-01-01T00:00:00Z' });
+  const own: Viewing[] = [viewing('sv', 's', { date: '2024-05-01', outcome: 'watching' })];
+  const eps: Viewing[] = [
+    viewing('e1', 's', { date: '2025-06-01', season: 1, episode: 1 }),
+    viewing('e2', 's', { date: '2026-12-20', season: 1, episode: 2 }),
+    viewing('e3', 's', { date: '2027-01-01', season: 1, episode: 3, deleted: true }),
+  ];
+  const withEpisodes: BrowseContext = {
+    ...ctx,
+    viewingsOf: (id) => [...viewings, ...own].filter((v) => v.movieId === id),
+    episodesOf: (id) => eps.filter((v) => v.movieId === id),
+  };
+
+  it('counts the days its episodes were watched as days it was watched', () => {
+    expect(valuesOf(show, 'year', withEpisodes)).toEqual(['2025', '2026']);
+    expect(valuesOf(show, 'year', ctx)).toEqual([]);
+    // Date watched: its latest episode, Dec 20, comes before Another Spring's Nov 20.
+    expect(sortMovies([a, b, show], 'watched', false, withEpisodes).map((m) => m.id)).toEqual(['s', 'b', 'a']);
+  });
+});
+
 describe('browsing', () => {
   const watched = new Set(['a', 'b']);
   it('counts the movies and watched ones for each value, A to Z', () => {

@@ -5,6 +5,7 @@
   import Poster from '../components/Poster.svelte';
   import StarRating from '../components/StarRating.svelte';
   import ViewingDialog from '../components/ViewingDialog.svelte';
+  import { db } from '../lib/db';
   import {
     addDays,
     addMonths,
@@ -24,8 +25,9 @@
     weekdayNames,
     type DiaryEntry,
   } from '../lib/diary';
+  import { epKey, epOf, episodesText, namesOf } from '../lib/episodes';
   import { router } from '../lib/router.svelte';
-  import { isShow, progressText, yearsText } from '../lib/shows';
+  import { countText as kindCount, isShow, progressText, yearsText } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Movie } from '../lib/types';
@@ -35,7 +37,8 @@
   // The diary: what I watched, as a month calendar with a small poster on each day, or as a list by
   // month, newest first. The chosen day and the view are in the address (?d=2026-12-20&view=list),
   // so Back comes back to them. A day shows its viewings (open the movie, edit the viewing) and logs
-  // another on it. Viewings in progress stay out until they end.
+  // another on it. Viewings in progress stay out until they end. A show's episodes are on their days
+  // (one entry a show a day), and are changed on the show's page.
   type View = 'calendar' | 'list';
   const now = today();
   const view = $derived<View>(router.route.query.get('view') === 'list' ? 'list' : 'calendar');
@@ -104,7 +107,7 @@
   }
 
   // ---- what's in it ----
-  const entries = $derived(diaryEntries(library.viewings, (id) => library.moviesById.get(id)));
+  const entries = $derived(diaryEntries(library.viewings, (id) => library.moviesById.get(id), library.episodeViewings));
   const byDay = $derived(entriesByDay(entries));
   const months = $derived(entriesByMonth(entries));
   const monthEntries = $derived(months.find((m) => m.month === month)?.entries ?? []);
@@ -112,7 +115,31 @@
   const weeks = $derived(monthGrid(month, weekStart));
   const names = $derived(weekdayNames(weekStart));
 
-  const cellLabel = (d: string, n: number) => `${dayTitle(d)}${d === now ? ', today' : ''}${n ? `, ${plural(n, 'movie')}` : ''}`;
+  const cellLabel = (d: string, list: DiaryEntry[]) =>
+    `${dayTitle(d)}${d === now ? ', today' : ''}${list.length ? `, ${kindCount(list.map((e) => e.movie))}` : ''}`;
+
+  // Episode titles, from the lists kept on the device, for the shows with episodes in the diary.
+  const listIds = $derived(
+    [...new Set(entries.filter((e) => e.episodes.length && e.movie.tvmazeId).map((e) => e.movie.tvmazeId!))].sort((a, b) => a - b).join(','),
+  );
+  let titles = $state.raw(new Map<number, Map<string, string>>());
+  $effect(() => {
+    const ids = listIds ? listIds.split(',').map(Number) : [];
+    db.episodeLists
+      .bulkGet(ids)
+      .then((lists) => {
+        if (listIds === ids.join(',')) titles = new Map(lists.filter((l) => !!l).map((l) => [l.tvmazeId, namesOf(l)]));
+      })
+      .catch(() => {});
+  });
+
+  /** "Season 1, episodes 1–3", or with its title for one episode: "Season 2, episode 5 · Paper Moons". */
+  function episodeLine(e: DiaryEntry): string {
+    const text = episodesText(e.episodes.map(epOf));
+    const one = new Set(e.episodes.map((v) => epKey(epOf(v))));
+    const name = one.size === 1 && e.movie.tvmazeId ? titles.get(e.movie.tvmazeId)?.get([...one][0]) : undefined;
+    return name ? `${text} · ${name}` : text;
+  }
 
   // The list shows 100 viewings at a time (thousands may have come from an import).
   const STEP = 100;
@@ -163,6 +190,7 @@
 {#snippet entryRow(e: DiaryEntry, withDay: boolean)}
   {@const v = e.viewing}
   {@const where = whereLine(v)}
+  {@const finished = isShow(e.movie) && !e.episodesOnly && !e.stopped}
   <li class="entry">
     {#if withDay}
       <span class="date">
@@ -174,9 +202,13 @@
       <span class="text">
         <strong>{e.movie.title}</strong>
         {#if e.movie.year || isShow(e.movie)}<span class="small muted">{[isShow(e.movie) ? 'TV show' : '', yearsText(e.movie)].filter(Boolean).join(' · ')}</span>{/if}
-        {#if v.rating || e.rewatch || e.stopped}
+        {#if e.episodes.length}
+          <span class="small episodes"><Icon name="tv" size={14} /> <span>{episodeLine(e)}</span></span>
+        {/if}
+        {#if (!e.episodesOnly && v.rating) || e.rewatch || e.stopped || finished}
           <span class="small marks">
-            {#if v.rating}<StarRating value={v.rating} size={13} />{/if}
+            {#if !e.episodesOnly && v.rating}<StarRating value={v.rating} size={13} />{/if}
+            {#if finished}<span class="mark"><Icon name="check" size={14} /> Finished</span>{/if}
             {#if e.rewatch}<span class="mark"><Icon name="repeat" size={14} /> Rewatch</span>{/if}
             {#if e.stopped}
               {@const far = progressText(v, e.movie)}
@@ -184,17 +216,20 @@
             {/if}
           </span>
         {/if}
-        {#if where}<span class="small muted">{where}</span>{/if}
+        {#if where && !e.episodesOnly}<span class="small muted">{where}</span>{/if}
       </span>
     </a>
-    <button
-      type="button"
-      class="btn ghost icon"
-      aria-label="Edit viewing: {e.movie.title}{v.date ? `, ${formatDate(v.date)}` : ''}"
-      onclick={() => (editing = e)}
-    >
-      <Icon name="edit" size={18} />
-    </button>
+    <!-- Episodes alone are ticked and unticked on the show's page. -->
+    {#if !e.episodesOnly}
+      <button
+        type="button"
+        class="btn ghost icon"
+        aria-label="Edit viewing: {e.movie.title}{v.date ? `, ${formatDate(v.date)}` : ''}"
+        onclick={() => (editing = e)}
+      >
+        <Icon name="edit" size={18} />
+      </button>
+    {/if}
   </li>
 {/snippet}
 
@@ -246,7 +281,7 @@
                 aria-selected={d === selected}
                 tabindex={d === selected ? 0 : -1}
                 data-day={d}
-                aria-label={cellLabel(d, list.length)}
+                aria-label={cellLabel(d, list)}
                 onclick={() => choose(d)}
                 onkeydown={(e) => onkey(e, d)}
               >
@@ -559,6 +594,17 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25em;
+  }
+
+  .episodes {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3em;
+  }
+
+  .episodes :global(svg) {
+    flex: none;
+    align-self: center;
   }
 
   .date {

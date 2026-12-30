@@ -58,6 +58,7 @@
   const tagsById = $derived(new Map(library.data.tags.filter((t) => !t.deleted).map((t) => [t.id, t])));
   const ctx: BrowseContext = {
     viewingsOf: (id) => library.viewingsOf(id),
+    episodesOf: (id) => library.episodesOf(id),
     genreName: (id) => library.genresById.get(id)?.name,
     tagName: (id) => tagsById.get(id)?.name,
   };

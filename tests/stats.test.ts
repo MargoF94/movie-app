@@ -282,6 +282,78 @@ describe('computeStats', () => {
   });
 });
 
+describe('TV shows in stats', () => {
+  const people = [person('p1', 'Haru Sato'), person('p2', 'Mia Ito'), person('p3', 'Ken Mori')];
+  const movies = [
+    movie('film', { title: 'Paper Fox', runtimeMinutes: 100, rating: 4, genreIds: ['g1'], directorIds: ['p3'], cast: [{ personId: 'p2' }] }),
+    movie('show', { title: 'Lantern Street', kind: 'show', runtimeMinutes: 50, rating: 3.5, genreIds: ['g1'], creatorIds: ['p1'], cast: [{ personId: 'p2' }] }),
+    movie('done', { title: 'Moonlight Ferry', kind: 'show', runtimeMinutes: 45, genreIds: ['g2'] }), // finished, no episodes ticked
+    movie('nolen', { title: 'Glass Harbour', kind: 'show' }), // episodes, but no episode length
+  ];
+  const viewings = [
+    viewing('f1', 'film', { date: '2026-03-01' }),
+    viewing('s1', 'show', { date: '2026-03-02', outcome: 'watching', stoppedAtSeason: 1, stoppedAtEpisode: 3 }),
+    viewing('d1', 'done', { date: '2026-04-10', rating: 4.5 }),
+    viewing('n1', 'nolen', { date: '2026-05-01', outcome: 'watching' }),
+  ];
+  const episodes = [
+    viewing('e1', 'show', { date: '2026-03-02', season: 1, episode: 1 }),
+    viewing('e2', 'show', { date: '2026-03-02', season: 1, episode: 2 }),
+    viewing('e3', 'show', { date: '2026-04-05', season: 1, episode: 3 }),
+    viewing('e4', 'show', { date: '2026-04-06', season: 1, episode: 1 }), // again
+    viewing('e5', 'show', { season: 1, episode: 4 }), // no day
+    viewing('e6', 'nolen', { date: '2026-05-01', season: 1, episode: 1 }),
+    viewing('e7', 'show', { date: '2025-12-30', season: 1, episode: 9 }), // last year
+    viewing('e8', 'show', { date: '2026-04-07', season: 1, episode: 5, deleted: true }),
+  ];
+  const tv = (kind?: 'movie' | 'show', period: Period = YEAR) =>
+    computeStats({ ...input(movies, viewings, people), episodes }, period, TODAY, kind);
+
+  it('counts episodes, shows finished and hours from episodes', () => {
+    const s = tv();
+    expect([s.movies, s.times, s.showsFinished, s.episodes, s.episodeRewatches, s.episodeShows]).toEqual([1, 1, 1, 5, 1, 2]);
+    // 100 for the movie, 4 × 50 for Lantern Street's episodes; Glass Harbour has no length.
+    expect(s.minutes).toBe(300);
+    expect([s.noEpisodeLength, s.noEpisodes, s.undatedEpisodes]).toEqual([1, 1, 1]);
+    // In All time the episode without a day counts, but no column can show it.
+    const all = tv(undefined, ALL);
+    expect([all.episodes, all.unbucketedEpisodes, all.undatedEpisodes]).toEqual([7, 1, 0]);
+  });
+
+  it('shows one kind, or both', () => {
+    const films = tv('movie');
+    expect([films.movies, films.showsFinished, films.episodes, films.minutes]).toEqual([1, 0, 0, 100]);
+    const shows = tv('show');
+    expect([shows.movies, shows.showsFinished, shows.episodes, shows.minutes]).toEqual([0, 1, 5, 200]);
+    // Links to the Library keep the kind.
+    // (a tie: A to Z, so Comedy first)
+    expect(shows.genres.map((g) => g.href)).toEqual(['#/library?genre=g2&year=2026&type=show', '#/library?genre=g1&year=2026&type=show']);
+  });
+
+  it('puts episodes in their months, new and again apart', () => {
+    const s = tv();
+    const col = (key: string) => s.buckets.find((b) => b.key === key)!;
+    expect([col('2026-03').epFresh, col('2026-03').fresh]).toEqual([2, 1]);
+    expect([col('2026-04').epFresh, col('2026-04').epRewatch]).toEqual([1, 1]);
+    expect([col('2026-05').epFresh, col('2026-05').epRewatch]).toEqual([1, 0]);
+  });
+
+  it('rates and lists the shows watched in the period, finished or not', () => {
+    const s = tv();
+    // Paper Fox 4, Lantern Street 3.5 (my rating now), Moonlight Ferry 4.5 (given when finished); Glass Harbour not rated.
+    expect([s.rated, s.ratedShows, s.average]).toEqual([3, 2, 4]);
+    expect(s.actors.map((a) => [a.label, a.count])).toEqual([['Mia Ito', 2]]);
+    expect(s.creators.map((a) => [a.label, a.count])).toEqual([['Haru Sato', 1]]);
+    expect(s.directors.map((a) => [a.label, a.count])).toEqual([['Ken Mori', 1]]);
+    expect(s.genres.map((g) => [g.label, g.count])).toEqual([['Drama', 2], ['Comedy', 1]]);
+  });
+
+  it('counts a library of movies alone as before', () => {
+    const s = computeStats(input(movies.slice(0, 1), viewings.slice(0, 1), people), YEAR, TODAY);
+    expect([s.movies, s.showsFinished, s.episodes, s.minutes, s.creators.length]).toEqual([1, 0, 0, 100, 0]);
+  });
+});
+
 describe('words', () => {
   it('writes hours with one decimal under a hundred', () => {
     expect(hoursText(0)).toBe('0');

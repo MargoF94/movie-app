@@ -2,7 +2,7 @@
 // by merging; and movies and viewings as CSV for spreadsheets.
 import { PLACE_LABEL, STATUS_LABEL } from './constants';
 import { isShow } from './shows';
-import { epKey, epOf, isEpisode } from './episodes';
+import { epKey, epOf, episodeRewatchIds, isEpisode } from './episodes';
 import { toCsv } from './csv';
 import { countChanges, newer, readLibraryFile, stableStringify, toLibraryFile, type LibraryInfo } from './merge';
 import type { BaseRecord, Collections, NamedRecord, Person } from './types';
@@ -161,14 +161,7 @@ export function viewingsCsv(c: Collections): string {
   const movies = new Map(live(c.movies).map((m) => [m.id, m]));
   const viewings = sortViewings(live(c.viewings).filter((v) => movies.has(v.movieId)));
   // Episodes count apart: watching one again is a rewatch of that episode, not of the show.
-  const rewatches = rewatchIds(viewings.filter((v) => !isEpisode(v)));
-  const seenEpisodes = new Set<string>();
-  for (const v of viewings) {
-    if (!isEpisode(v)) continue;
-    const key = `${v.movieId} ${epKey(epOf(v))}`;
-    if (seenEpisodes.has(key)) rewatches.add(v.id);
-    seenEpisodes.add(key);
-  }
+  const rewatches = new Set([...rewatchIds(viewings.filter((v) => !isEpisode(v))), ...episodeRewatchIds(viewings)]);
   const rows = viewings.map((v) => {
     const m = movies.get(v.movieId)!;
     return [

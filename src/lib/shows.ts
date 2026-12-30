@@ -76,7 +76,13 @@ export function progressText(v: Viewing, movie: Movie | undefined, withRuntime =
 export function countText(list: { kind?: MovieKind }[], looking?: KindFilter): string {
   const shows = list.filter(isShow).length;
   const movies = list.length - shows;
-  if (!shows) return looking === 'show' && !movies ? plural(0, 'TV show') : plural(movies, 'movie');
+  if (!shows && !movies && looking === 'show') return plural(0, 'TV show');
+  return countWords(movies, shows);
+}
+
+/** "12 movies", "3 TV shows", or "12 movies, 3 TV shows", from how many of each ("0 movies" when none). */
+export function countWords(movies: number, shows: number): string {
+  if (!shows) return plural(movies, 'movie');
   if (!movies) return plural(shows, 'TV show');
   return `${plural(movies, 'movie')}, ${plural(shows, 'TV show')}`;
 }

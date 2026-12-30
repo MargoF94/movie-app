@@ -7,9 +7,15 @@
 //   had before (rewatchIds, as the diary marks them);
 // - hours: each movie's running time; a viewing I stopped counts only the minutes I watched;
 // - ratings: the rating I gave that day, or my current one when I didn't rate it that day.
+// TV shows (Movies, TV shows or both): a show counts as watched in a period when I watched an episode
+// of it then or finished it then; finished: its own viewing ended then. Its hours are its episodes'
+// (each the show's episode length); a show's own viewings add none. An episode watched again is a
+// rewatch of that episode.
 import { label as filterLabel, valuesOf, type BrowseContext, type FilterKey } from './browse';
 import { PLACE_LABEL, PLACES } from './constants';
 import { addDays, addMonths, isDay, monthTitle, shiftMonth } from './diary';
+import { episodeRewatchIds, isEpisode } from './episodes';
+import { isShow, ofKind, type KindFilter } from './shows';
 import type { Movie, Person, Place, Viewing } from './types';
 import { collator, formatDate } from './util';
 import { isFinished, isStopped, minutesWatched, rewatchIds, sortViewings } from './viewings';
@@ -101,8 +107,12 @@ export interface Bucket {
   tiny: string;
   /** In the table and the tooltip: "Dec 5, 2026", "January 2026", "2024". */
   long: string;
+  /** Movies watched to the end: the first time, and again. */
   fresh: number;
   rewatch: number;
+  /** Episodes watched: the first time, and again. */
+  epFresh: number;
+  epRewatch: number;
 }
 
 /** A row of a top list. */
@@ -115,7 +125,7 @@ export interface Count {
 }
 
 export interface Stats {
-  /** Different movies watched to the end. */
+  /** Different movies watched to the end (TV shows count apart). */
   movies: number;
   /** Viewings watched to the end, rewatches included. */
   times: number;
@@ -126,19 +136,38 @@ export interface Stats {
   minutes: number;
   /** Movies watched with no running time: they add no hours. */
   noRuntime: number;
-  /** Movies I stopped part way. */
+  /** Movies and TV shows I stopped part way. */
   stopped: number;
+  /** TV shows finished: their own viewing ended in the period. */
+  showsFinished: number;
+  /** Episodes watched, an episode watched again included. */
+  episodes: number;
+  /** Of those, watching an episode again. */
+  episodeRewatches: number;
+  /** TV shows I watched episodes of. */
+  episodeShows: number;
+  /** TV shows I watched episodes of that have no episode length: they add no hours. */
+  noEpisodeLength: number;
+  /** TV shows finished with no episodes ticked: they add no hours. */
+  noEpisodes: number;
+  /** Episodes without a day: they count only in All time. */
+  undatedEpisodes: number;
+  /** In All time: episodes without a day, which no column can show. */
+  unbucketedEpisodes: number;
   /** Viewings watched to the end that have no day: they count only in All time. */
   undated: number;
   /** In All time: viewings without a day, which no column can show. */
   unbucketed: number;
+  /** Movies and TV shows watched that I rated (`ratedShows` of them shows). */
   rated: number;
+  ratedShows: number;
   average?: number;
-  /** ½ to 5 stars, how many movies at each. */
+  /** ½ to 5 stars, how many movies and TV shows at each. */
   ratings: { value: number; count: number }[];
   unit: Unit;
   buckets: Bucket[];
   directors: Count[];
+  creators: Count[];
   actors: Count[];
   genres: Count[];
   countries: Count[];
@@ -153,8 +182,12 @@ export interface Stats {
 }
 
 export interface StatsInput {
+  /** Movies and TV shows. */
   movies: Movie[];
+  /** Their own viewings (episodes are left out here: they come in `episodes`). */
   viewings: Viewing[];
+  /** TV shows' episodes watched. */
+  episodes?: Viewing[];
   people: Map<string, Person>;
   genreName: (id: string) => string | undefined;
 }
@@ -166,7 +199,7 @@ const dayCount = (from: string, to: string) => Math.round((Date.parse(to) - Date
 
 /** Columns from one day to another: days for up to 62 days, months for up to two years, then years. */
 export function makeBuckets(from: string, to: string): { unit: Unit; buckets: Bucket[] } {
-  const empty = { fresh: 0, rewatch: 0 };
+  const empty = { fresh: 0, rewatch: 0, epFresh: 0, epRewatch: 0 };
   if (dayCount(from, to) <= 62) {
     const buckets: Bucket[] = [];
     for (let d = from; d <= to; d = addDays(d, 1)) {
@@ -210,18 +243,33 @@ function top(counts: Map<string, { label: string; count: number; href: string }>
     .slice(0, n);
 }
 
-export function computeStats(input: StatsInput, period: Period, today: string): Stats {
-  const movieById = new Map(input.movies.filter((m) => !m.deleted).map((m) => [m.id, m]));
-  const live = input.viewings.filter((v) => !v.deleted && movieById.has(v.movieId));
+/** Stats for a period: movies and TV shows, or one kind (`kind`). */
+export function computeStats(input: StatsInput, period: Period, today: string, kind?: KindFilter): Stats {
+  const movieById = new Map(input.movies.filter((m) => !m.deleted && ofKind(m, kind)).map((m) => [m.id, m]));
+  const show = (v: Viewing) => isShow(movieById.get(v.movieId));
+  const live = input.viewings.filter((v) => !v.deleted && !isEpisode(v) && movieById.has(v.movieId));
+  const liveEpisodes = (input.episodes ?? []).filter((v) => !v.deleted && isEpisode(v) && show(v));
   const rewatch = rewatchIds(live);
+  const again = episodeRewatchIds(liveEpisodes);
   const all = isAllTime(period);
   const inP = live.filter((v) => inPeriod(v.date, period));
   const finished = inP.filter(isFinished);
   const stoppedViewings = inP.filter(isStopped);
-  const watched = [...new Set(finished.map((v) => v.movieId))].map((id) => movieById.get(id)!);
+  const films = finished.filter((v) => !show(v));
+  const episodes = liveEpisodes.filter((v) => inPeriod(v.date, period));
+  const unique = (list: Viewing[]) => [...new Set(list.map((v) => v.movieId))].map((id) => movieById.get(id)!);
+  const finishedShows = unique(finished.filter(show));
+  const episodeShows = unique(episodes);
+  // What was watched in the period: movies watched to the end, shows finished or with episodes watched.
+  const watched = [...unique(films), ...new Set([...finishedShows, ...episodeShows])];
 
-  const rewatches = finished.filter((v) => rewatch.has(v.id)).length;
-  const minutes = [...finished, ...stoppedViewings].reduce((sum, v) => sum + minutesWatched(v, movieById.get(v.movieId)), 0);
+  const rewatches = films.filter((v) => rewatch.has(v.id)).length;
+  const episodeRewatches = episodes.filter((v) => again.has(v.id)).length;
+  const runtime = (m: Movie | undefined) => (m?.runtimeMinutes && m.runtimeMinutes > 0 ? m.runtimeMinutes : 0);
+  const minutes =
+    [...films, ...stoppedViewings.filter((v) => !show(v))].reduce((sum, v) => sum + minutesWatched(v, movieById.get(v.movieId)), 0) +
+    episodes.reduce((sum, v) => sum + runtime(movieById.get(v.movieId)), 0);
+  const ticked = new Set(liveEpisodes.map((v) => v.movieId));
 
   // One rating a movie: the latest given that day in the period, else my rating now.
   const latestRated = new Map<string, number>();
@@ -232,32 +280,41 @@ export function computeStats(input: StatsInput, period: Period, today: string): 
   const ratingCounts = new Map<number, number>();
   let ratingSum = 0;
   let rated = 0;
+  let ratedShows = 0;
   for (const m of watched) {
     const r = latestRated.get(m.id) ?? stars(m.rating);
     if (r === undefined) continue;
     ratingCounts.set(r, (ratingCounts.get(r) ?? 0) + 1);
     ratingSum += r;
     rated++;
+    if (isShow(m)) ratedShows++;
   }
 
   // Columns: the period's days, or for All time from the first day logged to today.
-  const days = finished.map((v) => v.date).filter(isDay);
+  const days = [...films, ...episodes].map((v) => v.date).filter(isDay);
   const first = days.reduce((a, b) => (b < a ? b : a), today);
   const last = days.reduce((a, b) => (b > a ? b : a), today);
   const { unit, buckets } = makeBuckets(period.from ?? first, period.to ?? last);
   const byKey = new Map(buckets.map((b) => [b.key, b]));
   const keyOf = (d: string) => (unit === 'day' ? d : unit === 'month' ? d.slice(0, 7) : d.slice(0, 4));
   let unbucketed = 0;
-  for (const v of finished) {
+  for (const v of films) {
     const b = isDay(v.date) ? byKey.get(keyOf(v.date)) : undefined;
     if (!b) unbucketed++;
     else if (rewatch.has(v.id)) b.rewatch++;
     else b.fresh++;
   }
+  let unbucketedEpisodes = 0;
+  for (const v of episodes) {
+    const b = isDay(v.date) ? byKey.get(keyOf(v.date)) : undefined;
+    if (!b) unbucketedEpisodes++;
+    else if (again.has(v.id)) b.epRewatch++;
+    else b.epFresh++;
+  }
 
   // Top lists: how many of the movies watched in the period have each.
   const year = calendarYear(period);
-  const narrow = year ? `&year=${year}` : '&show=watched';
+  const narrow = (year ? `&year=${year}` : '&show=watched') + (kind ? `&type=${kind}` : '');
   const libraryHref = (key: FilterKey, value: string) => `#/library?${key}=${encodeURIComponent(value)}${narrow}`;
   const ctx: BrowseContext = { viewingsOf: () => [], genreName: input.genreName, tagName: () => undefined };
   const people = (pick: (m: Movie) => string[]) => {
@@ -323,21 +380,31 @@ export function computeStats(input: StatsInput, period: Period, today: string): 
   };
 
   return {
-    movies: watched.length,
-    times: finished.length,
-    fresh: finished.length - rewatches,
+    movies: unique(films).length,
+    times: films.length,
+    fresh: films.length - rewatches,
     rewatches,
     minutes,
-    noRuntime: watched.filter((m) => !(m.runtimeMinutes && m.runtimeMinutes > 0)).length,
+    noRuntime: unique(films).filter((m) => !runtime(m)).length,
     stopped: new Set(stoppedViewings.map((v) => v.movieId)).size,
+    showsFinished: finishedShows.length,
+    episodes: episodes.length,
+    episodeRewatches,
+    episodeShows: episodeShows.length,
+    noEpisodeLength: episodeShows.filter((m) => !runtime(m)).length,
+    noEpisodes: finishedShows.filter((m) => !ticked.has(m.id)).length,
+    undatedEpisodes: all ? 0 : liveEpisodes.filter((v) => !isDay(v.date)).length,
+    unbucketedEpisodes,
     undated: all ? 0 : live.filter((v) => isFinished(v) && !isDay(v.date)).length,
     unbucketed,
     rated,
+    ratedShows,
     average: rated ? ratingSum / rated : undefined,
     ratings: Array.from({ length: 10 }, (_, i) => ({ value: (i + 1) / 2, count: ratingCounts.get((i + 1) / 2) ?? 0 })),
     unit,
     buckets,
     directors: people((m) => m.directorIds ?? []),
+    creators: people((m) => m.creatorIds ?? []),
     actors: people((m) => (m.cast ?? []).map((c) => c.personId)),
     genres: values('genre'),
     countries: values('country'),

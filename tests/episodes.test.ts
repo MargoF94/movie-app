@@ -12,6 +12,9 @@ import {
   seenKeys,
   unmarkEpisode,
   type EpisodeList,
+  episodeRewatchIds,
+  episodesText,
+  namesOf,
 } from '../src/lib/episodes';
 import { movieStatus } from '../src/lib/viewings';
 import type { Viewing } from '../src/lib/types';
@@ -183,5 +186,36 @@ describe('ticking episodes', () => {
     expect(only.upsert[0].outcome).toBe('watching');
     // Nothing to untick: no change.
     expect(unmarkEpisode([active], episodes, { season: 2, episode: 1 }, NOW)).toEqual({ upsert: [], remove: [] });
+  });
+});
+
+describe('episodes in words and titles', () => {
+  it('says several episodes in order, as runs', () => {
+    const eps = (...xs: [number, number][]) => xs.map(([season, episode]) => ({ season, episode }));
+    expect(episodesText(eps([2, 5]))).toBe('Season 2, episode 5');
+    expect(episodesText(eps([1, 2], [1, 1]))).toBe('Season 1, episodes 1, 2');
+    expect(episodesText(eps([1, 4], [1, 1], [1, 2], [1, 3], [1, 6]))).toBe('Season 1, episodes 1–4, 6');
+    expect(episodesText(eps([2, 1], [1, 8], [1, 7]))).toBe('Season 1, episodes 7, 8; season 2, episode 1');
+    // The same one twice is said once.
+    expect(episodesText(eps([1, 3], [1, 3]))).toBe('Season 1, episode 3');
+  });
+
+  it('knows which episodes were watched again', () => {
+    const vs = [
+      viewing('a', 's', { date: '2026-12-01', season: 1, episode: 1 }),
+      viewing('b', 's', { date: '2026-12-05', season: 1, episode: 1 }),
+      viewing('c', 's', { date: '2026-12-05', season: 1, episode: 2 }),
+      viewing('d', 't', { date: '2026-12-06', season: 1, episode: 1 }), // another show
+      viewing('e', 's', { season: 1, episode: 2 }), // no day: the earliest
+      viewing('f', 's', { date: '2026-12-09', season: 1, episode: 1, deleted: true }),
+      viewing('g', 's', { date: '2026-12-09' }), // the show's own viewing
+    ];
+    expect([...episodeRewatchIds(vs)].sort()).toEqual(['b', 'c']);
+  });
+
+  it('reads the titles of a kept list', () => {
+    const names = namesOf({ tvmazeId: 1, fetchedAt: '', ended: true, seasons: [], episodes: [{ season: 1, number: 1, name: 'The Lamplighter' }, { season: 1, number: 2 }] });
+    expect([...names]).toEqual([['1:1', 'The Lamplighter']]);
+    expect(namesOf(undefined).size).toBe(0);
   });
 });

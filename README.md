@@ -21,12 +21,14 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    **TV shows** are marked "TV show" in the results and "TV" on their posters. A show's page has its years
    ("2019–2023", or "2021–" while it's running), seasons and episodes, and who created it. For a show, one
    tap is **Start watching**; how far you are (season and episode) goes in **Edit viewing**, and **Didn't
-   finish** asks how far you got. The Library shows **Both**, **Movies** or **TV shows**; Stats and the
-   yearly goal count movies only for now.
+   finish** asks how far you got. The Library and Stats show **Both**, **Movies** or **TV shows**; the
+   yearly goal counts movies only.
    A show's **Seasons** come from [TVmaze](https://www.tvmaze.com/) (free, no key): tick each episode you
    watch, or **Mark several** at once (a range, on a day or "I don't remember"). **Up next** has the next
    episode with **Watched it today**. Ticking an episode starts the show, and its last episode marks a show
-   that has ended as watched. The list is kept on the device, so it works offline once seen.
+   that has ended as watched. The list is kept on the device, so it works offline once seen. Home's
+   **Currently watching** shows the next episode, with **Watched** to mark it in one tap, and the diary shows
+   the episodes on the days you watched them.
 5. **Home** shows your pinned movies, what you're watching, this year's goal, the movies you watched in the
    last 12 months (newest first; **Show all** when there are more than 12), the ones you didn't finish (with
    how far you got), six picks from your watchlist (a new set each day), what you added lately, and what's in
@@ -64,7 +66,9 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
 14. **Diary:** a month calendar with a small poster on each day you watched something (Previous, Next and
    Today; the arrow keys work too), or a list by month, newest first. Tap a day to see what you watched, edit
    a viewing, or **Log a viewing on this day**: pick a movie from your library (the watchlist first), or
-   **Find a new movie** to add one watched that day. Weeks start on the day set in Settings.
+   **Find a new movie** to add one watched that day. Weeks start on the day set in Settings. A show's
+   episodes on a day show as one entry ("Season 1, episodes 1–4"), with the episode's title when there's one;
+   you tick and untick them on the show's page.
 15. **Search** (top bar on phones, side menu on computers): one box finds titles in any language and script,
    people by any of their names, series, lists, genres and tags, and the words in your reviews and notes.
    Capitals and accents don't matter; words in spoilers are found but stay hidden. It works offline. When
@@ -74,7 +78,9 @@ See [PLAN.md](PLAN.md) for the plan, the data model and what's built.
    didn't finish and your average rating; a chart of each month (or day, or year), your ratings spread, your
    most watched directors, actors, genres, countries, languages and decades, and where you watched. Tap a
    column for its numbers; **Show table** lists them all. Names open their page, and the rest open those
-   movies in the Library.
+   movies in the Library. Once you have a TV show, **Both**, **Movies** or **TV shows** choose what's counted:
+   TV adds the episodes you watched (with their own chart), the shows you finished, each episode's length in
+   the hours, and the shows' creators.
 17. **Yearly goal** (on Stats and Home): **Set a goal** for a number of movies, and hours if you like. A bar
    shows how far you are ("24 of 30") and whether you're ahead of or behind an even pace through the year.
    Each movie counts once, so rewatches don't add to the movies goal; every viewing counts towards hours.

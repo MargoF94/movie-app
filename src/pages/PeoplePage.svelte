@@ -3,6 +3,7 @@
   import FindBox from '../components/FindBox.svelte';
   import { nameMatches, peopleIndex, ROLE_WORD, type Role } from '../lib/people';
   import { router } from '../lib/router.svelte';
+  import { countWords } from '../lib/shows';
   import { library } from '../lib/store.svelte';
   import { collator, plural, ratingText } from '../lib/util';
 
@@ -99,7 +100,7 @@
               <span class="small muted">{roleWords(r.roles)}</span>
             </span>
             <span class="nums small">
-              <span>{plural(r.movies, 'movie')}</span>
+              <span>{countWords(r.movies - r.shows, r.shows)}</span>
               <span class="muted">{r.watched} watched</span>
               {#if r.average !== undefined}
                 <span class="muted" aria-hidden="true">{r.average}&nbsp;★</span>
